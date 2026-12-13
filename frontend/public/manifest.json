@@ -1,0 +1,17 @@
+{
+  "name": "Menu Maison",
+  "short_name": "Menu Maison",
+  "description": "Menus de la semaine variés et équilibrés pour la famille",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAF7F2",
+  "theme_color": "#C85A32",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

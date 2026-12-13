@@ -1,0 +1,12 @@
+services:
+  menu-maison:
+    build: .
+    container_name: menu-maison
+    restart: unless-stopped
+    ports:
+      - "8080:8000"
+    volumes:
+      - ./data:/app/data
+    environment:
+      - TZ=Europe/Paris
+      - MENU_DB_PATH=/app/data/menu_maison.db
