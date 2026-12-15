@@ -359,9 +359,11 @@ def infer_dish_metadata_from_mealie(recipe_detail: dict[str, Any]) -> dict[str, 
     )
     combined = _normalize(f"{name} {ing_text}")
 
-    # Protein detection (no fish category in Menu Maison)
+    # Protein detection
     protein_type = "oeufs_vege"
-    if re.search(r"\b(boeuf|steaks?|haches?|bolognaise|veau|agneau|bavettes?|entrecotes?)\b", combined):
+    if re.search(r"\b(saumons?|cabillauds?|colins?|thons?|crevettes?|truites?|merlus?|lieux?|dorades?|daurades?|poissons?|sardines?|maquereaux?|moules?|calamars?)\b", combined):
+        protein_type = "poisson"
+    elif re.search(r"\b(boeuf|steaks?|haches?|bolognaise|veau|agneau|bavettes?|entrecotes?)\b", combined):
         protein_type = "viande_rouge"
     elif re.search(r"\b(porc|lardons?|jambons?|saucisses?|chipolatas?|merguez|chorizos?|bacon|echines?|roti de porc)\b", combined):
         protein_type = "porc"
@@ -430,7 +432,7 @@ def infer_dish_metadata_from_mealie(recipe_detail: dict[str, Any]) -> dict[str, 
 def _categorize_ingredient(text: str) -> str:
     norm = _normalize(text)
     if re.search(
-        r"\b(poulets?|dindes?|volailles?|boeuf|steaks?|haches?|veau|agneau|porc|lardons?|jambons?|saucisses?|merguez|chipolatas?|chorizos?|bacon|viandes?|escalopes?)\b",
+        r"\b(poulets?|dindes?|volailles?|boeuf|steaks?|haches?|veau|agneau|porc|lardons?|jambons?|saucisses?|merguez|chipolatas?|chorizos?|bacon|viandes?|escalopes?|saumons?|cabillauds?|colins?|thons?|crevettes?|truites?|merlus?|lieux?|dorades?|daurades?|poissons?)\b",
         norm,
     ):
         return "viandes"

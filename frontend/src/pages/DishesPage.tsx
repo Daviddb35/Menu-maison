@@ -129,8 +129,8 @@ export const DishesPage: React.FC<Props> = ({ settings }) => {
             Carnet de plats ({dishes.length})
           </h2>
           <p className="text-xs text-stone-500">
-            Tous les plats sont garantis sans poisson. Vos plats habituels + des idées
-            familiales.
+            Vos plats habituels + des idées familiales (viandes, poisson et
+            végétarien).
           </p>
         </div>
 
@@ -207,10 +207,11 @@ export const DishesPage: React.FC<Props> = ({ settings }) => {
         <div className="flex flex-wrap gap-1.5">
           {(
             [
-              ['all', 'Toutes viandes/végé'],
+              ['all', 'Toutes protéines'],
               ['volaille', 'Volaille'],
               ['viande_rouge', 'Viande rouge'],
               ['porc', 'Porc'],
+              ['poisson', 'Poisson'],
               ['oeufs_vege', 'Végétarien'],
             ] as const
           ).map(([key, label]) => (

@@ -141,6 +141,7 @@ export const DishPickerModal: React.FC<Props> = ({
                 ['volaille', 'Volaille'],
                 ['viande_rouge', 'Viande rouge'],
                 ['porc', 'Porc'],
+                ['poisson', 'Poisson'],
                 ['oeufs_vege', 'Végétarien'],
               ] as const
             ).map(([key, label]) => (

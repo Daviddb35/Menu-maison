@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Literal, Optional
 from pydantic import BaseModel, Field, model_validator
 
-ProteinType = Literal["volaille", "viande_rouge", "porc", "oeufs_vege"]
+ProteinType = Literal["volaille", "viande_rouge", "porc", "poisson", "oeufs_vege"]
 StarchType = Literal[
     "pates",
     "riz",
@@ -21,7 +21,7 @@ DishFrequency = Literal["favori", "normal", "occasionnel"]
 MealType = Literal["midi", "soir"]
 SlotMode = Literal["auto", "restes", "manuel", "vide"]
 
-VALID_PROTEINS: tuple[str, ...] = ("volaille", "viande_rouge", "porc", "oeufs_vege")
+VALID_PROTEINS: tuple[str, ...] = ("volaille", "viande_rouge", "porc", "poisson", "oeufs_vege")
 
 RICHNESS_DEFAULT_CALORIES: dict[str, int] = {
     "leger": 420,
@@ -253,6 +253,21 @@ class RulesSettings(BaseModel):
     show_calories: bool = False
     balance_richness: bool = True
     seasonality_mode: SeasonalityMode = "souple"
+    allowed_proteins: list[ProteinType] = Field(
+        default_factory=lambda: ["volaille", "viande_rouge", "porc", "poisson", "oeufs_vege"]
+    )
+
+    @model_validator(mode="after")
+    def ensure_allowed_proteins(self) -> "RulesSettings":
+        seen: list[ProteinType] = []
+        allowed_set = set(self.allowed_proteins)
+        for p in VALID_PROTEINS:
+            if p in allowed_set:
+                seen.append(p)  # type: ignore[arg-type]
+        if not seen:
+            seen = list(VALID_PROTEINS)  # type: ignore[assignment]
+        self.allowed_proteins = seen
+        return self
 
 
 class MealieSettings(BaseModel):

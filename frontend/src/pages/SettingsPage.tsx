@@ -10,12 +10,18 @@ import {
   Users,
 } from 'lucide-react';
 import { api } from '../api';
-import { WEEKDAY_NAMES_FULL } from '../labels';
+import {
+  ALL_PROTEINS,
+  PROTEIN_COLORS,
+  PROTEIN_LABELS,
+  WEEKDAY_NAMES_FULL,
+} from '../labels';
 import type {
   DishSource,
   MealieRecipeSummary,
   MealieSettings,
   MealieShoppingListSummary,
+  ProteinType,
   SeasonalityMode,
   SettingsModel,
   SlotMode,
@@ -52,6 +58,47 @@ export const SettingsPage: React.FC<Props> = ({ settings, onSaveSettings }) => {
   const [mealieRecipes, setMealieRecipes] = useState<MealieRecipeSummary[] | null>(null);
   const [selectedSlugs, setSelectedSlugs] = useState<Set<string>>(new Set());
   const [importSource, setImportSource] = useState<DishSource>('maison');
+
+  const allowedProteins: ProteinType[] =
+    draft.rules.allowed_proteins && draft.rules.allowed_proteins.length > 0
+      ? draft.rules.allowed_proteins
+      : ALL_PROTEINS;
+  const allowedProteinSet = new Set<ProteinType>(allowedProteins);
+
+  const setAllowedProteins = (nextList: ProteinType[]) => {
+    const ordered = ALL_PROTEINS.filter((p) => nextList.includes(p));
+    if (ordered.length === 0) return;
+    setDraft({
+      ...draft,
+      rules: {
+        ...draft.rules,
+        allowed_proteins: ordered,
+      },
+    });
+  };
+
+  const toggleProtein = (protein: ProteinType) => {
+    if (allowedProteinSet.has(protein)) {
+      if (allowedProteins.length <= 1) return;
+      setAllowedProteins(allowedProteins.filter((p) => p !== protein));
+    } else {
+      setAllowedProteins([...allowedProteins, protein]);
+    }
+  };
+
+  const dietPresets: Array<{ label: string; list: ProteinType[] }> = [
+    { label: 'Tout', list: ALL_PROTEINS },
+    {
+      label: 'Sans poisson',
+      list: ['volaille', 'viande_rouge', 'porc', 'oeufs_vege'],
+    },
+    {
+      label: 'Sans porc',
+      list: ['volaille', 'viande_rouge', 'poisson', 'oeufs_vege'],
+    },
+    { label: 'Pescétarien', list: ['poisson', 'oeufs_vege'] },
+    { label: 'Végétarien', list: ['oeufs_vege'] },
+  ];
 
   const mealieCfg: MealieSettings = {
     ...DEFAULT_MEALIE,
@@ -339,9 +386,76 @@ export const SettingsPage: React.FC<Props> = ({ settings, onSaveSettings }) => {
             Règles d’équilibre & rotation
           </h2>
           <p className="text-xs text-stone-500">
-            Le générateur privilégie la variété des viandes, des légumes et des
-            féculents sans poisson.
+            Le générateur privilégie la variété des protéines, des légumes et des
+            féculents selon vos préférences alimentaires.
           </p>
+        </div>
+
+        {/* Protein / Diet preferences */}
+        <div className="p-3.5 rounded-xl bg-linen/50 border border-warmborder space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-xs font-semibold text-charcoal">
+                Régime &amp; protéines autorisées dans le générateur
+              </div>
+              <p className="text-[11px] text-stone-500">
+                Décochez les catégories à exclure (au moins une catégorie requise).
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {dietPresets.map((preset) => {
+                const isMatch =
+                  preset.list.length === allowedProteins.length &&
+                  preset.list.every((p) => allowedProteinSet.has(p));
+                return (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => setAllowedProteins(preset.list)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition ${
+                      isMatch
+                        ? 'bg-terracotta text-white border-terracotta'
+                        : 'bg-white text-stone-600 border-warmborder hover:bg-linen'
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {ALL_PROTEINS.map((prot) => {
+              const checked = allowedProteinSet.has(prot);
+              const onlyOneLeft = checked && allowedProteins.length <= 1;
+              return (
+                <button
+                  key={prot}
+                  type="button"
+                  disabled={onlyOneLeft}
+                  onClick={() => toggleProtein(prot)}
+                  title={
+                    onlyOneLeft
+                      ? 'Au moins une catégorie doit rester active'
+                      : undefined
+                  }
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition ${
+                    checked
+                      ? `${PROTEIN_COLORS[prot].bg} ${PROTEIN_COLORS[prot].text} shadow-sm`
+                      : 'bg-white text-stone-400 border-stone-200 line-through hover:text-stone-600'
+                  } disabled:opacity-80`}
+                >
+                  <span
+                    className={`w-2 h-2 rounded-full ${
+                      checked ? PROTEIN_COLORS[prot].bar : 'bg-stone-300'
+                    }`}
+                  />
+                  {PROTEIN_LABELS[prot]}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -387,71 +501,77 @@ export const SettingsPage: React.FC<Props> = ({ settings, onSaveSettings }) => {
             />
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-charcoal mb-1">
-              Maximum de viande rouge par semaine
-            </label>
-            <input
-              type="number"
-              min={0}
-              max={7}
-              value={draft.rules.max_red_meat_per_week}
-              onChange={(e) =>
-                setDraft({
-                  ...draft,
-                  rules: {
-                    ...draft.rules,
-                    max_red_meat_per_week: Number(e.target.value),
-                  },
-                })
-              }
-              className="w-full px-3 py-2 text-sm rounded-xl border border-warmborder"
-            />
-          </div>
+          {allowedProteinSet.has('viande_rouge') && (
+            <div>
+              <label className="block text-xs font-semibold text-charcoal mb-1">
+                Maximum de viande rouge par semaine
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={7}
+                value={draft.rules.max_red_meat_per_week}
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    rules: {
+                      ...draft.rules,
+                      max_red_meat_per_week: Number(e.target.value),
+                    },
+                  })
+                }
+                className="w-full px-3 py-2 text-sm rounded-xl border border-warmborder"
+              />
+            </div>
+          )}
 
-          <div>
-            <label className="block text-xs font-semibold text-charcoal mb-1">
-              Maximum de porc par semaine
-            </label>
-            <input
-              type="number"
-              min={0}
-              max={7}
-              value={draft.rules.max_pork_per_week}
-              onChange={(e) =>
-                setDraft({
-                  ...draft,
-                  rules: {
-                    ...draft.rules,
-                    max_pork_per_week: Number(e.target.value),
-                  },
-                })
-              }
-              className="w-full px-3 py-2 text-sm rounded-xl border border-warmborder"
-            />
-          </div>
+          {allowedProteinSet.has('porc') && (
+            <div>
+              <label className="block text-xs font-semibold text-charcoal mb-1">
+                Maximum de porc par semaine
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={7}
+                value={draft.rules.max_pork_per_week}
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    rules: {
+                      ...draft.rules,
+                      max_pork_per_week: Number(e.target.value),
+                    },
+                  })
+                }
+                className="w-full px-3 py-2 text-sm rounded-xl border border-warmborder"
+              />
+            </div>
+          )}
 
-          <div>
-            <label className="block text-xs font-semibold text-charcoal mb-1">
-              Minimum de repas végétariens par semaine
-            </label>
-            <input
-              type="number"
-              min={0}
-              max={7}
-              value={draft.rules.min_vege_per_week}
-              onChange={(e) =>
-                setDraft({
-                  ...draft,
-                  rules: {
-                    ...draft.rules,
-                    min_vege_per_week: Number(e.target.value),
-                  },
-                })
-              }
-              className="w-full px-3 py-2 text-sm rounded-xl border border-warmborder"
-            />
-          </div>
+          {allowedProteinSet.has('oeufs_vege') && (
+            <div>
+              <label className="block text-xs font-semibold text-charcoal mb-1">
+                Minimum de repas végétariens par semaine
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={7}
+                value={draft.rules.min_vege_per_week}
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    rules: {
+                      ...draft.rules,
+                      min_vege_per_week: Number(e.target.value),
+                    },
+                  })
+                }
+                className="w-full px-3 py-2 text-sm rounded-xl border border-warmborder"
+              />
+            </div>
+          )}
         </div>
 
         <div className="space-y-2.5 pt-2">

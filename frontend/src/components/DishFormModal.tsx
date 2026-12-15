@@ -171,7 +171,7 @@ export const DishFormModal: React.FC<Props> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-charcoal mb-1">
-                Protéine principale (sans poisson)
+                Protéine principale
               </label>
               <select
                 value={form.protein_type}

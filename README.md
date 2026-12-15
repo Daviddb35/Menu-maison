@@ -1,6 +1,6 @@
 # Menu Maison
 
-Application web auto-hébergée pour planifier les menus familiaux sur **1 à 4 semaines**, pensée pour **2 adultes et 2 enfants**, **garantie sans poisson**, et optimisée pour la **diversité des repas** (viandes, légumes, féculents, rotation naturelle et gestion des restes).
+Application web auto-hébergée pour planifier les menus familiaux sur **1 à 4 semaines**, pensée pour **2 adultes et 2 enfants**, **avec régimes configurables** (avec ou sans poisson, sans porc, pescétarien, végétarien…), et optimisée pour la **diversité des repas** (protéines, légumes, féculents, rotation naturelle et gestion des restes).
 
 ---
 
@@ -16,7 +16,7 @@ Application web auto-hébergée pour planifier les menus familiaux sur **1 à 4 
   - Privilégie les plats rapides les soirs de semaine et les plats adaptés aux restes avant un midi marqué *Restes*.
   - Permet de **verrouiller** (cadenas) ses coups de cœur avant de régénérer le reste, ou d’échanger deux repas.
 - **Carnet de plats + Import en masse** :
-  - 48 plats familiaux pré-remplis (catégorie *Idées*, zéro poisson).
+  - 60 plats familiaux pré-remplis (catégorie *Idées* : volaille, viandes, poisson et végétarien).
   - Import en masse par simple copier-coller (un plat par ligne) ou JSON structuré (idéal pour injecter vos menus après OCR).
 - **Calories discrètes** :
   - Estimation simple cachée par défaut (activable dans les *Réglages* si besoin).
@@ -56,7 +56,7 @@ Collez un tableau JSON `[ { ... }, { ... } ]`. **Seul le champ `name` est obliga
 | Champ | Type | Valeurs acceptées | Défaut |
 | :--- | :--- | :--- | :--- |
 | `name` | string | 1 à 160 caractères | *(obligatoire)* |
-| `protein_type` | string | `volaille`, `viande_rouge`, `porc`, `oeufs_vege` | `volaille` |
+| `protein_type` | string | `volaille`, `viande_rouge`, `porc`, `poisson`, `oeufs_vege` | `volaille` |
 | `main_veggie` | string | 1 à 80 caractères (converti en minuscules) | `légumes variés` |
 | `veggie_level` | int | `1` (peu), `2` (moyen), `3` (riche en légumes) | `2` |
 | `starch_type` | string | `pates`, `riz`, `pommes_de_terre`, `legumineuses`, `pain_pate`, `semoule_cereales`, `aucun` | `aucun` |
@@ -110,7 +110,7 @@ Collez un tableau JSON `[ { ... }, { ... } ]`. **Seul le champ `name` est obliga
 
 Si vous partez d'une photo de planning ou d'une liste manuscrite, vous pouvez utiliser ce prompt avec une IA pour obtenir directement un JSON importable :
 
-> Transforme cette liste de plats en un tableau JSON valide sans texte autour, avec exactement ces champs pour chaque plat : `name` (string), `protein_type` (`volaille` | `viande_rouge` | `porc` | `oeufs_vege`), `main_veggie` (string en minuscules), `veggie_level` (`1` | `2` | `3`), `starch_type` (`pates` | `riz` | `pommes_de_terre` | `legumineuses` | `pain_pate` | `semoule_cereales` | `aucun`), `richness` (`leger` | `equilibre` | `gourmand`), `is_quick` (boolean), `leftover_friendly` (boolean), `kid_friendly` (boolean), `season` (`toute_saison` | `printemps_ete` | `automne_hiver`), `frequency` (`favori` | `normal` | `occasionnel`), `notes` (`""`).
+> Transforme cette liste de plats en un tableau JSON valide sans texte autour, avec exactement ces champs pour chaque plat : `name` (string), `protein_type` (`volaille` | `viande_rouge` | `porc` | `poisson` | `oeufs_vege`), `main_veggie` (string en minuscules), `veggie_level` (`1` | `2` | `3`), `starch_type` (`pates` | `riz` | `pommes_de_terre` | `legumineuses` | `pain_pate` | `semoule_cereales` | `aucun`), `richness` (`leger` | `equilibre` | `gourmand`), `is_quick` (boolean), `leftover_friendly` (boolean), `kid_friendly` (boolean), `season` (`toute_saison` | `printemps_ete` | `automne_hiver`), `frequency` (`favori` | `normal` | `occasionnel`), `notes` (`""`).
 
 ---
 

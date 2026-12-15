@@ -1,4 +1,9 @@
-export type ProteinType = 'volaille' | 'viande_rouge' | 'porc' | 'oeufs_vege';
+export type ProteinType =
+  | 'volaille'
+  | 'viande_rouge'
+  | 'porc'
+  | 'poisson'
+  | 'oeufs_vege';
 export type StarchType =
   | 'pates'
   | 'riz'
@@ -126,6 +131,7 @@ export interface RulesSettings {
   show_calories: boolean;
   balance_richness: boolean;
   seasonality_mode: SeasonalityMode;
+  allowed_proteins?: ProteinType[];
 }
 
 export interface MealieSettings {

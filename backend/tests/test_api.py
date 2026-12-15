@@ -25,11 +25,10 @@ def test_health_and_seeded_dishes(client: TestClient):
     dishes_res = client.get("/api/dishes")
     assert dishes_res.status_code == 200
     dishes = dishes_res.json()
-    assert len(dishes) >= 45
-    assert all(
-        d["protein_type"] in ("volaille", "viande_rouge", "porc", "oeufs_vege")
-        for d in dishes
-    )
+    from app.models import VALID_PROTEINS
+
+    assert len(dishes) >= 50
+    assert all(d["protein_type"] in VALID_PROTEINS for d in dishes)
 
 
 def test_dish_crud_and_bulk_import(client: TestClient):

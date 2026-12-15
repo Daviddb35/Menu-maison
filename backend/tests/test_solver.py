@@ -372,3 +372,62 @@ def test_bimester_seasonality_and_modes():
     assert sugs_off[0].score > sugs_souple[0].score
     assert not any("Hors saison" in r for r in sugs_off[0].reasons)
     assert any("Hors saison" in r for r in sugs_souple[0].reasons)
+
+
+def test_allowed_proteins_filtering_and_diet_modes():
+    dishes = _make_seed_dishes()
+    dishes_by_id = {d.id: d for d in dishes}
+    slots = _build_default_slots(date(2026, 12, 7), 2)
+
+    # 1. Sans poisson -> aucun plat poisson généré ni suggéré
+    no_fish_rules = default_settings().rules.model_copy(
+        update={"allowed_proteins": ["volaille", "viande_rouge", "porc", "oeufs_vege"]}
+    )
+    res_no_fish = generate_menu_plan(slots, dishes, no_fish_rules, seed=11)
+    for did in res_no_fish.values():
+        if did is not None:
+            assert dishes_by_id[did].protein_type != "poisson"
+    sugs_no_fish = score_dish_candidates_for_slot(
+        "2026-12-07", "soir", slots, dishes, no_fish_rules
+    )
+    assert all(s.dish.protein_type != "poisson" for s in sugs_no_fish)
+
+    # 2. Avec poisson (défaut) -> des plats poisson sont éligibles et comptés
+    all_rules = default_settings().rules
+    assert "poisson" in all_rules.allowed_proteins
+    res_all = generate_menu_plan(slots, dishes, all_rules, seed=11)
+    planned_slots = [
+        s.model_copy(update={"dish_id": res_all[(s.date, s.meal_type)]})
+        for s in slots
+    ]
+    summary_all = compute_diversity_summary(planned_slots, dishes_by_id, all_rules)
+    assert "poisson" in summary_all.protein_counts
+    assert summary_all.protein_counts["poisson"] >= 1
+
+    # 3. Pescétarien -> uniquement poisson et végétarien
+    pesc_rules = default_settings().rules.model_copy(
+        update={"allowed_proteins": ["poisson", "oeufs_vege"]}
+    )
+    res_pesc = generate_menu_plan(
+        _build_default_slots(date(2026, 12, 7), 1), dishes, pesc_rules, seed=12
+    )
+    for did in res_pesc.values():
+        if did is not None:
+            assert dishes_by_id[did].protein_type in ("poisson", "oeufs_vege")
+
+    # 4. Végétarien strict -> uniquement oeufs_vege et pas de faux avertissement d'enchaînement
+    vege_rules = default_settings().rules.model_copy(
+        update={"allowed_proteins": ["oeufs_vege"]}
+    )
+    w1_slots = _build_default_slots(date(2026, 12, 7), 1)
+    res_vege = generate_menu_plan(w1_slots, dishes, vege_rules, seed=13)
+    for did in res_vege.values():
+        if did is not None:
+            assert dishes_by_id[did].protein_type == "oeufs_vege"
+    vege_planned = [
+        s.model_copy(update={"dish_id": res_vege[(s.date, s.meal_type)]})
+        for s in w1_slots
+    ]
+    vege_summary = compute_diversity_summary(vege_planned, dishes_by_id, vege_rules)
+    assert not any("enchaînement" in w for w in vege_summary.warnings)
+

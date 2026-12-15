@@ -7,6 +7,7 @@ import {
   UtensilsCrossed,
 } from 'lucide-react';
 import { api } from './api';
+import { describeDietSummary } from './labels';
 import { DishesPage } from './pages/DishesPage';
 import { HistoryPage } from './pages/HistoryPage';
 import { PlannerPage } from './pages/PlannerPage';
@@ -66,7 +67,7 @@ export function App() {
               </h1>
               <p className="text-[11px] text-stone-500 hidden sm:block">
                 {settings
-                  ? `${settings.household.adults} adultes · ${settings.household.children} enfants · Sans poisson`
+                  ? `${settings.household.adults} adultes · ${settings.household.children} enfants · ${describeDietSummary(settings.rules.allowed_proteins)}`
                   : 'Menus familiaux équilibrés'}
               </p>
             </div>

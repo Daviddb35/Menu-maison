@@ -687,6 +687,7 @@ export const PlannerPage: React.FC<Props> = ({ settings }) => {
                   }
                   summary={block.summary}
                   showCalories={settings.rules.show_calories}
+                  allowedProteins={settings.rules.allowed_proteins}
                 />
               )}
             </section>
@@ -697,6 +698,7 @@ export const PlannerPage: React.FC<Props> = ({ settings }) => {
               title={`Bilan global sur ${weeks} semaines`}
               summary={plan.global_summary}
               showCalories={settings.rules.show_calories}
+              allowedProteins={settings.rules.allowed_proteins}
             />
           )}
         </div>

@@ -64,28 +64,14 @@ def _restes_source_key(slot: MealSlotOut) -> tuple[str, str]:
     return (prev_day, "soir")
 
 
+def _allowed_proteins_set(rules: RulesSettings) -> set[str]:
+    allowed = {p for p in rules.allowed_proteins if p in VALID_PROTEINS}
+    return allowed if allowed else set(VALID_PROTEINS)
+
+
 def _chronological_sort_key(slot: MealSlotOut) -> tuple[str, int]:
     return (slot.date, 0 if slot.meal_type == "midi" else 1)
 
-
-def generate_menu_plan(
-    slots: list[MealSlotOut],
-    dishes: list[DishOut],
-    rules: RulesSettings,
-    last_cooked_map: dict[int, date] | None = None,
-    previous_slot_dish: DishOut | None = None,
-    seed: int | None = None,
-) -> dict[tuple[str, str], int | None]:
-    """
-    Solve the meal plan for the given slots using Google OR-Tools CP-SAT.
-    Returns a mapping (date, meal_type) -> assigned dish_id (or None).
-    """
-    last_cooked_map = last_cooked_map or {}
-    valid_dishes = [
-        d for d in dishes if d.active and d.protein_type in VALID_PROTEINS
-    ]
-    if not valid_dishes:
-        raise ValueError("Aucun plat actif valide disponible pour la génération.")
 
 def _solve_single_pass(
     ordered_slots: list[MealSlotOut],
@@ -300,6 +286,9 @@ def _solve_single_pass(
                 return 1 if dish_matches_attr(fixed_slots[slot_k], attr, value) else 0
             return 0
 
+        allowed = _allowed_proteins_set(rules)
+        proteins_all = [p for p in VALID_PROTEINS if p in allowed]
+
         # Penalty between previous week's last dish and first planned slot
         if previous_slot_dish is not None and planned_keys:
             first_k = planned_keys[0]
@@ -307,7 +296,10 @@ def _solve_single_pass(
                 s_idx = auto_index_by_key[first_k]
                 for d_idx, dish in enumerate(valid_dishes):
                     pen = 0
-                    if dish.protein_type == previous_slot_dish.protein_type:
+                    if (
+                        len(proteins_all) > 1
+                        and dish.protein_type == previous_slot_dish.protein_type
+                    ):
                         pen -= 180
                     if (
                         dish.starch_type != "aucun"
@@ -328,7 +320,6 @@ def _solve_single_pass(
                     if pen != 0:
                         obj_terms.append(pen * x[s_idx, d_idx])
 
-        proteins_all = list(VALID_PROTEINS)
         starches_all = sorted(
             {d.starch_type for d in valid_dishes if d.starch_type != "aucun"}
         )
@@ -350,16 +341,17 @@ def _solve_single_pass(
             same_day = k1[0] == k2[0]
 
             prot_penalty = 220 if same_day else 180
-            for prot in proteins_all:
-                e1 = slot_has_attr_expr(k1, "protein_type", prot)
-                e2 = slot_has_attr_expr(k2, "protein_type", prot)
-                if isinstance(e1, int) and e1 == 0:
-                    continue
-                if isinstance(e2, int) and e2 == 0:
-                    continue
-                both = model.NewBoolVar(f"adj_prot_{i}_{prot}")
-                model.Add(e1 + e2 - 1 <= both)
-                obj_terms.append(-prot_penalty * both)
+            if len(proteins_all) > 1:
+                for prot in proteins_all:
+                    e1 = slot_has_attr_expr(k1, "protein_type", prot)
+                    e2 = slot_has_attr_expr(k2, "protein_type", prot)
+                    if isinstance(e1, int) and e1 == 0:
+                        continue
+                    if isinstance(e2, int) and e2 == 0:
+                        continue
+                    both = model.NewBoolVar(f"adj_prot_{i}_{prot}")
+                    model.Add(e1 + e2 - 1 <= both)
+                    obj_terms.append(-prot_penalty * both)
 
             for st in starches_all:
                 e1 = slot_has_attr_expr(k1, "starch_type", st)
@@ -413,22 +405,24 @@ def _solve_single_pass(
                 if not w_keys:
                     continue
 
-                red_expr = sum(
-                    slot_has_attr_expr(k, "protein_type", "viande_rouge")
-                    for k in w_keys
-                )
-                excess_red = model.NewIntVar(0, len(w_keys), f"ex_red_{w}")
-                model.Add(excess_red >= red_expr - rules.max_red_meat_per_week)
-                obj_terms.append(-220 * excess_red)
+                if "viande_rouge" in allowed:
+                    red_expr = sum(
+                        slot_has_attr_expr(k, "protein_type", "viande_rouge")
+                        for k in w_keys
+                    )
+                    excess_red = model.NewIntVar(0, len(w_keys), f"ex_red_{w}")
+                    model.Add(excess_red >= red_expr - rules.max_red_meat_per_week)
+                    obj_terms.append(-220 * excess_red)
 
-                pork_expr = sum(
-                    slot_has_attr_expr(k, "protein_type", "porc") for k in w_keys
-                )
-                excess_pork = model.NewIntVar(0, len(w_keys), f"ex_pork_{w}")
-                model.Add(excess_pork >= pork_expr - rules.max_pork_per_week)
-                obj_terms.append(-150 * excess_pork)
+                if "porc" in allowed:
+                    pork_expr = sum(
+                        slot_has_attr_expr(k, "protein_type", "porc") for k in w_keys
+                    )
+                    excess_pork = model.NewIntVar(0, len(w_keys), f"ex_pork_{w}")
+                    model.Add(excess_pork >= pork_expr - rules.max_pork_per_week)
+                    obj_terms.append(-150 * excess_pork)
 
-                if has_vege_dishes and rules.min_vege_per_week > 0:
+                if "oeufs_vege" in allowed and has_vege_dishes and rules.min_vege_per_week > 0:
                     target_vege = min(rules.min_vege_per_week, len(w_keys))
                     vege_expr = sum(
                         slot_has_attr_expr(k, "protein_type", "oeufs_vege")
@@ -519,11 +513,14 @@ def generate_menu_plan(
     Returns a mapping (date, meal_type) -> assigned dish_id (or None).
     """
     last_cooked_map = dict(last_cooked_map or {})
+    allowed = _allowed_proteins_set(rules)
     valid_dishes = [
-        d for d in dishes if d.active and d.protein_type in VALID_PROTEINS
+        d for d in dishes if d.active and d.protein_type in allowed
     ]
     if not valid_dishes:
-        raise ValueError("Aucun plat actif valide disponible pour la génération.")
+        raise ValueError(
+            "Aucun plat actif ne correspond aux protéines autorisées dans vos réglages."
+        )
 
     ordered_slots = sorted(slots, key=_chronological_sort_key)
     dishes_by_id = {d.id: d for d in valid_dishes}
@@ -633,7 +630,8 @@ def score_dish_candidates_for_slot(
     t_date = date.fromisoformat(target_date)
     is_weekday = t_date.weekday() < 5
 
-    dishes_by_id = {d.id: d for d in dishes if d.active and d.protein_type in VALID_PROTEINS}
+    allowed = _allowed_proteins_set(rules)
+    dishes_by_id = {d.id: d for d in dishes if d.active and d.protein_type in allowed}
 
     ordered = sorted(week_slots, key=_chronological_sort_key)
     planned_non_restes = [
@@ -701,15 +699,15 @@ def score_dish_candidates_for_slot(
 
         # Adjacency checks
         if prev_dish:
-            if dish.protein_type == prev_dish.protein_type:
+            if len(allowed) > 1 and dish.protein_type == prev_dish.protein_type:
                 score -= 180
-                reasons.append("Même viande que la veille")
+                reasons.append("Même catégorie de protéine que la veille")
             if dish.starch_type != "aucun" and dish.starch_type == prev_dish.starch_type:
                 score -= 120
             if dish.main_veggie != "aucun" and dish.main_veggie == prev_dish.main_veggie:
                 score -= 100
         if next_dish:
-            if dish.protein_type == next_dish.protein_type:
+            if len(allowed) > 1 and dish.protein_type == next_dish.protein_type:
                 score -= 160
             if dish.starch_type != "aucun" and dish.starch_type == next_dish.starch_type:
                 score -= 100
@@ -822,25 +820,37 @@ def compute_diversity_summary(
     warnings: list[str] = []
     score = 100
 
+    allowed = _allowed_proteins_set(rules)
+
     if total > 0:
         # Check protein balance
         num_weeks_approx = max(1, math.ceil(total / 9))
-        if protein_counts["viande_rouge"] > rules.max_red_meat_per_week * num_weeks_approx:
+        if (
+            "viande_rouge" in allowed
+            and protein_counts["viande_rouge"] > rules.max_red_meat_per_week * num_weeks_approx
+        ):
             warnings.append(
                 f"Un peu beaucoup de viande rouge ({protein_counts['viande_rouge']} repas)."
             )
             score -= 10
-        if protein_counts["porc"] > rules.max_pork_per_week * num_weeks_approx:
+        if (
+            "porc" in allowed
+            and protein_counts["porc"] > rules.max_pork_per_week * num_weeks_approx
+        ):
             warnings.append(
                 f"Plusieurs plats au porc ({protein_counts['porc']} repas)."
             )
             score -= 6
-        if total >= 4 and protein_counts["oeufs_vege"] < rules.min_vege_per_week:
+        if (
+            "oeufs_vege" in allowed
+            and total >= 4
+            and protein_counts["oeufs_vege"] < rules.min_vege_per_week
+        ):
             warnings.append("Pensez à glisser un repas végétarien.")
             score -= 8
-        if consecutive_same_protein > 0:
+        if len(allowed) > 1 and consecutive_same_protein > 0:
             warnings.append(
-                f"{consecutive_same_protein} enchaînement(s) avec la même catégorie de viande."
+                f"{consecutive_same_protein} enchaînement(s) avec la même catégorie de protéine."
             )
             score -= min(18, consecutive_same_protein * 6)
         if rules.balance_richness and consecutive_gourmand > 0:
@@ -855,7 +865,7 @@ def compute_diversity_summary(
 
         # Bonus for protein spread
         represented_proteins = sum(1 for v in protein_counts.values() if v > 0)
-        if total >= 4 and represented_proteins < 3:
+        if total >= 4 and represented_proteins < min(3, len(allowed)):
             score -= 8
     else:
         score = 0

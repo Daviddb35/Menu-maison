@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from .models import DishOut, ShoppingCategory, ShoppingItem
 
 CATEGORY_ORDER: list[tuple[str, str]] = [
-    ("viandes", "Boucherie & Charcuterie"),
+    ("viandes", "Boucherie, Volaille & Poissonnerie"),
     ("legumes", "Fruits & Légumes"),
     ("feculents", "Féculents & Pains"),
     ("cremerie", "Crèmerie, Œufs & Fromages"),
@@ -211,6 +211,63 @@ _MEAT_RULES: list[IngredientSpec] = [
         40.0,
         "g",
         _compile_rx(r"bacon"),
+    ),
+    IngredientSpec(
+        "saumon",
+        "Pavés / filets de saumon",
+        "viandes",
+        135.0,
+        "g",
+        _compile_rx(r"saumons?"),
+    ),
+    IngredientSpec(
+        "cabillaud",
+        "Dos / filets de cabillaud",
+        "viandes",
+        140.0,
+        "g",
+        _compile_rx(r"cabillauds?"),
+    ),
+    IngredientSpec(
+        "colin",
+        "Filets de colin / lieu / merlu",
+        "viandes",
+        140.0,
+        "g",
+        _compile_rx(r"colins?|lieux?|merlus?"),
+    ),
+    IngredientSpec(
+        "thon",
+        "Thon",
+        "viandes",
+        90.0,
+        "g",
+        _compile_rx(r"thons?"),
+    ),
+    IngredientSpec(
+        "crevettes",
+        "Crevettes décortiquées",
+        "viandes",
+        120.0,
+        "g",
+        _compile_rx(r"crevettes?"),
+    ),
+    IngredientSpec(
+        "truite",
+        "Filets de truite",
+        "viandes",
+        140.0,
+        "g",
+        _compile_rx(r"truites?"),
+    ),
+    IngredientSpec(
+        "poisson_generique",
+        "Filets de poisson (bar / dorade / poisson blanc)",
+        "viandes",
+        140.0,
+        "g",
+        _compile_rx(r"poissons?|bar|dorades?|daurades?"),
+        skip_if_keys=("saumon", "cabillaud", "colin", "thon", "crevettes", "truite"),
     ),
 ]
 
@@ -940,11 +997,12 @@ def extract_dish_ingredients(dish: DishOut) -> list[tuple[str, str, str, float, 
             found[spec.key] = (spec.name, spec.category, spec.per_portion, spec.unit)
             meat_keys.append(spec.key)
 
-    if not meat_keys and dish.protein_type in ("volaille", "viande_rouge", "porc"):
+    if not meat_keys and dish.protein_type in ("volaille", "viande_rouge", "porc", "poisson"):
         fallback_meats = {
             "volaille": ("volaille_fallback", "Volaille (poulet / dinde)", 130.0, "g"),
             "viande_rouge": ("boeuf_fallback", "Viande rouge (bœuf)", 130.0, "g"),
             "porc": ("porc_fallback", "Porc", 130.0, "g"),
+            "poisson": ("poisson_fallback", "Filets de poisson", 140.0, "g"),
         }
         k, lbl, qty, u = fallback_meats[dish.protein_type]
         found[k] = (lbl, "viandes", qty, u)

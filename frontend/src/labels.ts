@@ -7,10 +7,19 @@ import type {
   StarchType,
 } from './types';
 
+export const ALL_PROTEINS: ProteinType[] = [
+  'volaille',
+  'viande_rouge',
+  'porc',
+  'poisson',
+  'oeufs_vege',
+];
+
 export const PROTEIN_LABELS: Record<ProteinType, string> = {
   volaille: 'Volaille',
   viande_rouge: 'Viande rouge',
   porc: 'Porc',
+  poisson: 'Poisson',
   oeufs_vege: 'Végétarien',
 };
 
@@ -33,12 +42,32 @@ export const PROTEIN_COLORS: Record<
     text: 'text-orange-900',
     bar: 'bg-orange-400',
   },
+  poisson: {
+    bg: 'bg-sky-100/80 border-sky-200',
+    text: 'text-sky-900',
+    bar: 'bg-sky-500',
+  },
   oeufs_vege: {
     bg: 'bg-emerald-100/80 border-emerald-200',
     text: 'text-emerald-900',
     bar: 'bg-emerald-500',
   },
 };
+
+export function describeDietSummary(allowed?: ProteinType[]): string {
+  const list = allowed && allowed.length > 0 ? allowed : ALL_PROTEINS;
+  const set = new Set<ProteinType>(list);
+  if (set.size === ALL_PROTEINS.length) return 'Tout inclus';
+  if (set.size === 1 && set.has('oeufs_vege')) return 'Végétarien';
+  if (set.size === 2 && set.has('poisson') && set.has('oeufs_vege')) {
+    return 'Pescétarien';
+  }
+  const excluded = ALL_PROTEINS.filter((p) => !set.has(p));
+  if (excluded.length <= 2) {
+    return `Sans ${excluded.map((p) => PROTEIN_LABELS[p].toLowerCase()).join(' ni ')}`;
+  }
+  return list.map((p) => PROTEIN_LABELS[p]).join(', ');
+}
 
 export const STARCH_LABELS: Record<StarchType, string> = {
   pates: 'Pâtes',

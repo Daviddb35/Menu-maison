@@ -1,25 +1,25 @@
 import React from 'react';
 import { AlertCircle, Leaf, Sparkles, Utensils } from 'lucide-react';
-import { PROTEIN_COLORS, PROTEIN_LABELS, STARCH_LABELS } from '../labels';
+import {
+  ALL_PROTEINS,
+  PROTEIN_COLORS,
+  PROTEIN_LABELS,
+  STARCH_LABELS,
+} from '../labels';
 import type { DiversitySummary, ProteinType, StarchType } from '../types';
 
 interface Props {
   title: string;
   summary: DiversitySummary;
   showCalories: boolean;
+  allowedProteins?: ProteinType[];
 }
-
-const PROTEINS_ORDER: ProteinType[] = [
-  'volaille',
-  'viande_rouge',
-  'porc',
-  'oeufs_vege',
-];
 
 export const DiversitySummaryCard: React.FC<Props> = ({
   title,
   summary,
   showCalories,
+  allowedProteins,
 }) => {
   if (summary.total_planned === 0) {
     return (
@@ -35,7 +35,14 @@ export const DiversitySummaryCard: React.FC<Props> = ({
     );
   }
 
-  const totalProt = PROTEINS_ORDER.reduce(
+  const allowedSet = new Set<ProteinType>(
+    allowedProteins && allowedProteins.length > 0 ? allowedProteins : ALL_PROTEINS
+  );
+  const visibleProteins = ALL_PROTEINS.filter(
+    (p) => allowedSet.has(p) || (summary.protein_counts[p] || 0) > 0
+  );
+
+  const totalProt = ALL_PROTEINS.reduce(
     (acc, p) => acc + (summary.protein_counts[p] || 0),
     0
   );
@@ -75,7 +82,7 @@ export const DiversitySummaryCard: React.FC<Props> = ({
       {totalProt > 0 && (
         <div className="space-y-1.5">
           <div className="h-2.5 w-full rounded-full overflow-hidden flex bg-stone-100">
-            {PROTEINS_ORDER.map((prot) => {
+            {ALL_PROTEINS.map((prot) => {
               const count = summary.protein_counts[prot] || 0;
               if (count === 0) return null;
               const pct = (count / totalProt) * 100;
@@ -90,7 +97,7 @@ export const DiversitySummaryCard: React.FC<Props> = ({
             })}
           </div>
           <div className="flex flex-wrap gap-2">
-            {PROTEINS_ORDER.map((prot) => {
+            {visibleProteins.map((prot) => {
               const count = summary.protein_counts[prot] || 0;
               return (
                 <span

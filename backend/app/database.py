@@ -15,6 +15,7 @@ from .models import (
     MealieSettings,
     RulesSettings,
     SettingsModel,
+    VALID_PROTEINS,
     default_calories_for_richness,
 )
 from .seed_data import SEED_DISHES
@@ -69,6 +70,7 @@ def default_settings() -> SettingsModel:
             show_calories=False,
             balance_richness=True,
             seasonality_mode="souple",
+            allowed_proteins=list(VALID_PROTEINS),  # type: ignore[arg-type]
         ),
         mealie=MealieSettings(
             internal_url=os.environ.get("MEALIE_INTERNAL_URL", "http://mealie:9000"),
