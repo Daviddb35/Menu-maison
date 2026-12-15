@@ -1,7 +1,34 @@
 import React, { useState } from 'react';
-import { Check, Save, Users } from 'lucide-react';
+import {
+  Check,
+  ChefHat,
+  Download,
+  Link2,
+  PlugZap,
+  Save,
+  Upload,
+  Users,
+} from 'lucide-react';
+import { api } from '../api';
 import { WEEKDAY_NAMES_FULL } from '../labels';
-import type { SeasonalityMode, SettingsModel, SlotMode } from '../types';
+import type {
+  DishSource,
+  MealieRecipeSummary,
+  MealieSettings,
+  MealieShoppingListSummary,
+  SeasonalityMode,
+  SettingsModel,
+  SlotMode,
+} from '../types';
+
+const DEFAULT_MEALIE: MealieSettings = {
+  enabled: false,
+  internal_url: 'http://mealie:9000',
+  public_url: 'http://localhost:9925',
+  api_token: '',
+  shopping_list_id: null,
+  use_mealie_shopping: true,
+};
 
 interface Props {
   settings: SettingsModel;
@@ -14,6 +41,171 @@ export const SettingsPage: React.FC<Props> = ({ settings, onSaveSettings }) => {
   const [draft, setDraft] = useState<SettingsModel>(settings);
   const [saving, setSaving] = useState(false);
   const [savedToast, setSavedToast] = useState(false);
+
+  const [mealieTesting, setMealieTesting] = useState(false);
+  const [mealieBusy, setMealieBusy] = useState(false);
+  const [mealieStatus, setMealieStatus] = useState<{
+    ok: boolean;
+    text: string;
+  } | null>(null);
+  const [shoppingLists, setShoppingLists] = useState<MealieShoppingListSummary[]>([]);
+  const [mealieRecipes, setMealieRecipes] = useState<MealieRecipeSummary[] | null>(null);
+  const [selectedSlugs, setSelectedSlugs] = useState<Set<string>>(new Set());
+  const [importSource, setImportSource] = useState<DishSource>('maison');
+
+  const mealieCfg: MealieSettings = {
+    ...DEFAULT_MEALIE,
+    ...(draft.mealie || {}),
+  };
+
+  const updateMealie = (patch: Partial<MealieSettings>) => {
+    setDraft({
+      ...draft,
+      mealie: {
+        ...mealieCfg,
+        ...patch,
+      },
+    });
+  };
+
+  const handleTestMealie = async () => {
+    setMealieTesting(true);
+    setMealieStatus(null);
+    try {
+      const res = await api.testMealie({
+        internal_url: mealieCfg.internal_url,
+        api_token: mealieCfg.api_token,
+      });
+      setMealieStatus({ ok: res.ok, text: res.message });
+      if (res.ok) {
+        setShoppingLists(res.shopping_lists);
+        if (!mealieCfg.shopping_list_id && res.shopping_lists.length > 0) {
+          updateMealie({ shopping_list_id: res.shopping_lists[0].id });
+        }
+      }
+    } catch (err) {
+      setMealieStatus({
+        ok: false,
+        text: err instanceof Error ? err.message : 'Erreur de connexion à Mealie.',
+      });
+    } finally {
+      setMealieTesting(false);
+    }
+  };
+
+  const ensureMealieSaved = async (): Promise<boolean> => {
+    const nextSettings: SettingsModel = {
+      ...draft,
+      mealie: mealieCfg,
+    };
+    await onSaveSettings(nextSettings);
+    return Boolean(mealieCfg.enabled && mealieCfg.internal_url.trim() && mealieCfg.api_token.trim());
+  };
+
+  const handleAutoLink = async () => {
+    setMealieBusy(true);
+    setMealieStatus(null);
+    try {
+      const ready = await ensureMealieSaved();
+      if (!ready) {
+        setMealieStatus({
+          ok: false,
+          text: 'Activez Mealie et renseignez l’URL + le token API.',
+        });
+        return;
+      }
+      const res = await api.autoLinkMealie();
+      setMealieStatus({
+        ok: true,
+        text: `${res.linked_count} plat(s) lié(s) automatiquement (sur ${res.total_unlinked_before} non lié(s)).`,
+      });
+    } catch (err) {
+      setMealieStatus({
+        ok: false,
+        text: err instanceof Error ? err.message : 'Erreur lors de la liaison.',
+      });
+    } finally {
+      setMealieBusy(false);
+    }
+  };
+
+  const handleExportToMealie = async () => {
+    setMealieBusy(true);
+    setMealieStatus(null);
+    try {
+      const ready = await ensureMealieSaved();
+      if (!ready) {
+        setMealieStatus({
+          ok: false,
+          text: 'Activez Mealie et renseignez l’URL + le token API.',
+        });
+        return;
+      }
+      const res = await api.exportDishesToMealie();
+      setMealieStatus({
+        ok: res.failed_count === 0,
+        text: `${res.created_count} créé(s) dans Mealie, ${res.linked_existing_count} existant(s) lié(s)${
+          res.failed_count > 0 ? `, ${res.failed_count} échec(s)` : '.'
+        }`,
+      });
+    } catch (err) {
+      setMealieStatus({
+        ok: false,
+        text: err instanceof Error ? err.message : 'Erreur lors de l’export vers Mealie.',
+      });
+    } finally {
+      setMealieBusy(false);
+    }
+  };
+
+  const handleLoadMealieRecipes = async () => {
+    setMealieBusy(true);
+    setMealieStatus(null);
+    try {
+      const ready = await ensureMealieSaved();
+      if (!ready) {
+        setMealieStatus({
+          ok: false,
+          text: 'Activez Mealie et renseignez l’URL + le token API.',
+        });
+        return;
+      }
+      const list = await api.listMealieRecipes();
+      setMealieRecipes(list);
+      setSelectedSlugs(new Set());
+    } catch (err) {
+      setMealieStatus({
+        ok: false,
+        text: err instanceof Error ? err.message : 'Impossible de charger les recettes Mealie.',
+      });
+    } finally {
+      setMealieBusy(false);
+    }
+  };
+
+  const handleImportSelected = async () => {
+    if (selectedSlugs.size === 0) return;
+    setMealieBusy(true);
+    setMealieStatus(null);
+    try {
+      const res = await api.importMealieRecipes(
+        Array.from(selectedSlugs),
+        importSource
+      );
+      setMealieStatus({
+        ok: true,
+        text: `Import Mealie : ${res.created_count} créé(s), ${res.linked_existing_count} lié(s), ${res.skipped_count} déjà présent(s).`,
+      });
+      setSelectedSlugs(new Set());
+    } catch (err) {
+      setMealieStatus({
+        ok: false,
+        text: err instanceof Error ? err.message : 'Erreur lors de l’import.',
+      });
+    } finally {
+      setMealieBusy(false);
+    }
+  };
 
   const seasonalityMode: SeasonalityMode =
     draft.rules.seasonality_mode || 'souple';
@@ -411,6 +603,259 @@ export const SettingsPage: React.FC<Props> = ({ settings, onSaveSettings }) => {
             />
           </div>
         </div>
+      </section>
+
+      {/* Mealie Integration (Optional) */}
+      <section className="bg-white border border-warmborder rounded-2xl p-5 shadow-sm space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            <ChefHat className="w-5 h-5 text-terracotta shrink-0 mt-0.5" />
+            <div>
+              <h2 className="font-semibold text-base text-charcoal">
+                Intégration Mealie (optionnel)
+              </h2>
+              <p className="text-xs text-stone-500">
+                Reliez votre instance Mealie pour ses photos, recettes et listes de
+                courses. Menu Maison reste 100 % autonome si Mealie est éteint ou
+                indisponible.
+              </p>
+            </div>
+          </div>
+
+          <label className="inline-flex items-center gap-2 text-xs font-semibold text-charcoal cursor-pointer bg-linen px-3 py-1.5 rounded-xl border border-warmborder">
+            <input
+              type="checkbox"
+              checked={mealieCfg.enabled}
+              onChange={(e) => updateMealie({ enabled: e.target.checked })}
+              className="rounded text-terracotta focus:ring-terracotta"
+            />
+            Activer Mealie
+          </label>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-xs font-semibold text-charcoal mb-1">
+              URL interne (backend Docker)
+            </label>
+            <input
+              type="text"
+              value={mealieCfg.internal_url}
+              onChange={(e) => updateMealie({ internal_url: e.target.value })}
+              placeholder="http://mealie:9000"
+              className="w-full px-3 py-2 text-sm rounded-xl border border-warmborder"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-charcoal mb-1">
+              URL publique (liens navigateur / téléphone)
+            </label>
+            <input
+              type="text"
+              value={mealieCfg.public_url}
+              onChange={(e) => updateMealie({ public_url: e.target.value })}
+              placeholder="http://192.168.1.x:9925"
+              className="w-full px-3 py-2 text-sm rounded-xl border border-warmborder"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-charcoal mb-1">
+              API Token Mealie (longue durée)
+            </label>
+            <input
+              type="password"
+              value={mealieCfg.api_token}
+              onChange={(e) => updateMealie({ api_token: e.target.value })}
+              placeholder="Collez le token généré dans votre profil Mealie"
+              className="w-full px-3 py-2 text-sm rounded-xl border border-warmborder"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-charcoal mb-1">
+              Liste de courses cible dans Mealie
+            </label>
+            {shoppingLists.length > 0 ? (
+              <select
+                value={mealieCfg.shopping_list_id || ''}
+                onChange={(e) =>
+                  updateMealie({ shopping_list_id: e.target.value || null })
+                }
+                className="w-full px-3 py-2 text-sm rounded-xl border border-warmborder bg-white"
+              >
+                <option value="">Première liste disponible</option>
+                {shoppingLists.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                type="text"
+                value={mealieCfg.shopping_list_id || ''}
+                onChange={(e) =>
+                  updateMealie({ shopping_list_id: e.target.value || null })
+                }
+                placeholder="Testez la connexion pour charger vos listes"
+                className="w-full px-3 py-2 text-sm rounded-xl border border-warmborder"
+              />
+            )}
+          </div>
+        </div>
+
+        <label className="flex items-center gap-2.5 text-sm text-charcoal cursor-pointer">
+          <input
+            type="checkbox"
+            checked={mealieCfg.use_mealie_shopping}
+            onChange={(e) =>
+              updateMealie({ use_mealie_shopping: e.target.checked })
+            }
+            className="rounded text-terracotta focus:ring-terracotta"
+          />
+          Utiliser les vrais ingrédients Mealie dans l’export de courses (repli
+          automatique sur Menu Maison si absent ou hors ligne)
+        </label>
+
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <button
+            type="button"
+            onClick={handleTestMealie}
+            disabled={mealieTesting || mealieBusy}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border border-warmborder bg-linen/70 text-charcoal hover:bg-linen transition disabled:opacity-50"
+          >
+            <PlugZap className="w-3.5 h-3.5 text-terracotta" />
+            {mealieTesting ? 'Test en cours...' : 'Tester la connexion'}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleAutoLink}
+            disabled={mealieBusy || !mealieCfg.enabled || !mealieCfg.api_token.trim()}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border border-warmborder text-charcoal hover:bg-linen transition disabled:opacity-40"
+          >
+            <Link2 className="w-3.5 h-3.5 text-sage" />
+            Auto-lier mes plats
+          </button>
+
+          <button
+            type="button"
+            onClick={handleExportToMealie}
+            disabled={mealieBusy || !mealieCfg.enabled || !mealieCfg.api_token.trim()}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border border-warmborder text-charcoal hover:bg-linen transition disabled:opacity-40"
+          >
+            <Upload className="w-3.5 h-3.5 text-terracotta" />
+            Exporter mes plats vers Mealie
+          </button>
+
+          <button
+            type="button"
+            onClick={handleLoadMealieRecipes}
+            disabled={mealieBusy || !mealieCfg.enabled || !mealieCfg.api_token.trim()}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border border-terracotta/40 bg-terracotta-soft text-terracotta hover:bg-terracotta/15 transition disabled:opacity-40"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Importer depuis Mealie
+          </button>
+        </div>
+
+        {mealieStatus && (
+          <div
+            className={`text-xs rounded-xl px-3.5 py-2.5 border ${
+              mealieStatus.ok
+                ? 'bg-sage-soft/50 border-sage/30 text-charcoal'
+                : 'bg-rose-50 border-rose-200 text-rose-700'
+            }`}
+          >
+            {mealieStatus.text}
+          </div>
+        )}
+
+        {mealieRecipes && (
+          <div className="border border-warmborder rounded-xl p-3.5 bg-linen/40 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-semibold text-charcoal">
+                Recettes trouvées dans Mealie ({mealieRecipes.length})
+              </div>
+              <div className="flex items-center gap-2">
+                <select
+                  value={importSource}
+                  onChange={(e) => setImportSource(e.target.value as DishSource)}
+                  className="px-2.5 py-1 text-xs rounded-lg border border-warmborder bg-white"
+                >
+                  <option value="maison">Dans « Mes plats »</option>
+                  <option value="idee">Dans « Idées »</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSelectedSlugs(
+                      selectedSlugs.size === mealieRecipes.length
+                        ? new Set()
+                        : new Set(mealieRecipes.map((r) => r.slug))
+                    )
+                  }
+                  className="text-xs font-medium text-terracotta hover:underline"
+                >
+                  {selectedSlugs.size === mealieRecipes.length
+                    ? 'Tout désélectionner'
+                    : 'Tout sélectionner'}
+                </button>
+              </div>
+            </div>
+
+            {mealieRecipes.length === 0 ? (
+              <p className="text-xs text-stone-500">
+                Aucune recette disponible dans Mealie pour le moment.
+              </p>
+            ) : (
+              <div className="max-h-48 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5 pr-1">
+                {mealieRecipes.map((r) => {
+                  const checked = selectedSlugs.has(r.slug);
+                  return (
+                    <label
+                      key={r.id}
+                      className="flex items-center gap-2 text-xs bg-white border border-warmborder rounded-lg px-2.5 py-1.5 cursor-pointer hover:border-terracotta/50"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => {
+                          const next = new Set(selectedSlugs);
+                          if (checked) next.delete(r.slug);
+                          else next.add(r.slug);
+                          setSelectedSlugs(next);
+                        }}
+                        className="rounded text-terracotta focus:ring-terracotta"
+                      />
+                      <span className="truncate">{r.name}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setMealieRecipes(null)}
+                className="px-3 py-1.5 rounded-lg text-xs text-stone-600 hover:bg-stone-200/60"
+              >
+                Fermer
+              </button>
+              <button
+                type="button"
+                onClick={handleImportSelected}
+                disabled={mealieBusy || selectedSlugs.size === 0}
+                className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-terracotta text-white hover:bg-terracotta-hover disabled:opacity-40"
+              >
+                Importer ({selectedSlugs.size})
+              </button>
+            </div>
+          </div>
+        )}
       </section>
 
       <div className="flex items-center justify-end gap-3">

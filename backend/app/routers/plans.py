@@ -8,6 +8,13 @@ from typing import Optional
 from fastapi import APIRouter, HTTPException, Query
 
 from ..database import fetch_all_dishes, get_connection, load_settings
+from ..mealie import (
+    MealieError,
+    extract_shopping_items_from_mealie_recipe,
+    get_recipe as get_mealie_recipe,
+    is_mealie_configured,
+    merge_mealie_and_fallback_shopping,
+)
 from ..models import (
     DishOut,
     DishSuggestion,
@@ -912,7 +919,54 @@ def export_plan(
                     )
             days.append(ExportDay(date=d_str, midi=entries["midi"], soir=entries["soir"]))
 
-        shopping_categories = build_shopping_list(cooked_for_shopping)
+        mealie_linked_count = sum(
+            1 for d_item, _, _ in cooked_for_shopping if d_item.mealie_recipe_id
+        )
+        mealie_ingredients_used = 0
+        mealie_fallback_notice: Optional[str] = None
+        mealie_raw_items: list[dict] = []
+        fallback_dishes: list[tuple[DishOut, int, int]] = []
+
+        if (
+            mealie_linked_count > 0
+            and is_mealie_configured(settings.mealie)
+            and settings.mealie.use_mealie_shopping
+        ):
+            recipe_cache: dict[str, dict] = {}
+            mealie_error_seen = False
+            for d_item, slot_portions, mult in cooked_for_shopping:
+                if d_item.mealie_slug and not mealie_error_seen:
+                    try:
+                        if d_item.mealie_slug not in recipe_cache:
+                            recipe_cache[d_item.mealie_slug] = get_mealie_recipe(
+                                settings.mealie, d_item.mealie_slug
+                            )
+                        extracted = extract_shopping_items_from_mealie_recipe(
+                            recipe_cache[d_item.mealie_slug],
+                            d_item.name,
+                            slot_portions,
+                            mult,
+                        )
+                        if extracted:
+                            mealie_raw_items.extend(extracted)
+                            mealie_ingredients_used += 1
+                            continue
+                    except MealieError:
+                        mealie_error_seen = True
+                fallback_dishes.append((d_item, slot_portions, mult))
+
+            if mealie_error_seen:
+                mealie_fallback_notice = (
+                    "Mealie est temporairement indisponible : "
+                    "liste générée avec l'estimation locale de Menu Maison."
+                )
+        else:
+            fallback_dishes = cooked_for_shopping
+
+        fallback_categories = build_shopping_list(fallback_dishes)
+        shopping_categories = merge_mealie_and_fallback_shopping(
+            mealie_raw_items, fallback_categories
+        )
 
         return PlanExportResponse(
             start_date=mon_str,
@@ -927,6 +981,9 @@ def export_plan(
             days=days,
             shopping_categories=shopping_categories,
             custom_notes=custom_notes,
+            mealie_linked_count=mealie_linked_count,
+            mealie_ingredients_used=mealie_ingredients_used,
+            mealie_fallback_notice=mealie_fallback_notice,
         )
 
 

@@ -10,3 +10,24 @@ services:
     environment:
       - TZ=Europe/Paris
       - MENU_DB_PATH=/app/data/menu_maison.db
+      - MEALIE_INTERNAL_URL=http://mealie:9000
+
+  mealie:
+    image: ghcr.io/mealie-recipes/mealie:latest
+    container_name: mealie
+    restart: unless-stopped
+    ports:
+      - "9925:9000"
+    deploy:
+      resources:
+        limits:
+          memory: 1000M
+    volumes:
+      - ./mealie-data:/app/data/
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=Europe/Paris
+      - ALLOW_SIGNUP=false
+      - DB_ENGINE=sqlite
+      - BASE_URL=${MEALIE_PUBLIC_URL:-http://localhost:9925}

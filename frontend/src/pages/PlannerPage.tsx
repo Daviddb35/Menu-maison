@@ -50,7 +50,10 @@ export const PlannerPage: React.FC<Props> = ({ settings }) => {
   const [error, setError] = useState<string | null>(null);
   const [pickerSlot, setPickerSlot] = useState<MealSlot | null>(null);
   const [leftoverPickerSlot, setLeftoverPickerSlot] = useState<MealSlot | null>(null);
-  const [photoDishName, setPhotoDishName] = useState<string | null>(null);
+  const [photoTarget, setPhotoTarget] = useState<{
+    id?: number;
+    name: string;
+  } | null>(null);
   const [exportTarget, setExportTarget] = useState<{
     startDate: string;
     weeks: number;
@@ -636,7 +639,9 @@ export const PlannerPage: React.FC<Props> = ({ settings }) => {
                           onChangeMode={handleChangeMode}
                           onOpenPicker={setPickerSlot}
                           onOpenLeftoverPicker={setLeftoverPickerSlot}
-                          onOpenPhotoPreview={setPhotoDishName}
+                          onOpenPhotoPreview={(name, id) =>
+                            setPhotoTarget({ id, name })
+                          }
                           onRerollSlot={handleRerollSlot}
                           onToggleLock={handleToggleLock}
                           onStartOrFinishSwap={handleStartOrFinishSwap}
@@ -658,7 +663,9 @@ export const PlannerPage: React.FC<Props> = ({ settings }) => {
                           onChangeMode={handleChangeMode}
                           onOpenPicker={setPickerSlot}
                           onOpenLeftoverPicker={setLeftoverPickerSlot}
-                          onOpenPhotoPreview={setPhotoDishName}
+                          onOpenPhotoPreview={(name, id) =>
+                            setPhotoTarget({ id, name })
+                          }
                           onRerollSlot={handleRerollSlot}
                           onToggleLock={handleToggleLock}
                           onStartOrFinishSwap={handleStartOrFinishSwap}
@@ -712,13 +719,15 @@ export const PlannerPage: React.FC<Props> = ({ settings }) => {
       />
 
       <DishPhotoModal
-        dishName={photoDishName}
-        onClose={() => setPhotoDishName(null)}
+        dishId={photoTarget?.id ?? null}
+        dishName={photoTarget?.name ?? null}
+        onClose={() => setPhotoTarget(null)}
       />
 
       <MenuExportModal
         startDate={exportTarget?.startDate ?? null}
         weeks={exportTarget?.weeks ?? 1}
+        mealieEnabled={Boolean(settings.mealie?.enabled)}
         onClose={() => setExportTarget(null)}
       />
     </div>

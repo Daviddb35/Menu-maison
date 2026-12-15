@@ -24,7 +24,7 @@ interface Props {
   onChangeMode: (slot: MealSlot, mode: SlotMode) => void;
   onOpenPicker: (slot: MealSlot) => void;
   onOpenLeftoverPicker: (slot: MealSlot) => void;
-  onOpenPhotoPreview: (dishName: string) => void;
+  onOpenPhotoPreview: (dishName: string, dishId?: number) => void;
   onRerollSlot: (slot: MealSlot) => void;
   onToggleLock: (slot: MealSlot) => void;
   onStartOrFinishSwap: (slot: MealSlot) => void;
@@ -270,7 +270,7 @@ export const SlotCard: React.FC<Props> = ({
                 {dish && (
                   <button
                     type="button"
-                    onClick={() => onOpenPhotoPreview(dish.name)}
+                    onClick={() => onOpenPhotoPreview(dish.name, dish.id)}
                     title="Aperçu photo du plat"
                     className="p-1 rounded-md text-amber-700/70 hover:text-terracotta hover:bg-amber-100/70 transition"
                   >
@@ -369,7 +369,7 @@ export const SlotCard: React.FC<Props> = ({
               <div className="flex items-center gap-0.5">
                 <button
                   type="button"
-                  onClick={() => onOpenPhotoPreview(dish.name)}
+                  onClick={() => onOpenPhotoPreview(dish.name, dish.id)}
                   title="Aperçu photo du plat"
                   className="p-1 rounded-md text-stone-400 hover:text-terracotta hover:bg-terracotta-soft transition"
                 >

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { ChevronDown, ChevronUp, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, Link2, Search, Unlink, X } from 'lucide-react';
+import { api } from '../api';
 import {
   FREQUENCY_LABELS,
   PROTEIN_LABELS,
@@ -12,6 +13,7 @@ import type {
   DishFrequency,
   DishPayload,
   DishSource,
+  MealieRecipeSummary,
   ProteinType,
   RichnessLevel,
   SeasonType,
@@ -21,6 +23,7 @@ import type {
 interface Props {
   open: boolean;
   editingDish: Dish | null;
+  mealieEnabled?: boolean;
   onClose: () => void;
   onSave: (payload: DishPayload, existingId?: number) => Promise<void>;
 }
@@ -40,11 +43,14 @@ const DEFAULT_FORM: DishPayload = {
   source: 'maison',
   frequency: 'normal',
   notes: '',
+  mealie_recipe_id: null,
+  mealie_slug: null,
 };
 
 export const DishFormModal: React.FC<Props> = ({
   open,
   editingDish,
+  mealieEnabled = false,
   onClose,
   onSave,
 }) => {
@@ -52,6 +58,12 @@ export const DishFormModal: React.FC<Props> = ({
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [mealieQuery, setMealieQuery] = useState('');
+  const [mealieSearching, setMealieSearching] = useState(false);
+  const [mealieResults, setMealieResults] = useState<MealieRecipeSummary[] | null>(
+    null
+  );
+  const [mealieErr, setMealieErr] = useState<string | null>(null);
 
   useEffect(() => {
     if (editingDish) {
@@ -70,13 +82,34 @@ export const DishFormModal: React.FC<Props> = ({
         source: editingDish.source,
         frequency: editingDish.frequency,
         notes: editingDish.notes,
+        mealie_recipe_id: editingDish.mealie_recipe_id ?? null,
+        mealie_slug: editingDish.mealie_slug ?? null,
       });
     } else {
       setForm(DEFAULT_FORM);
     }
     setShowAdvanced(false);
     setError(null);
+    setMealieQuery(editingDish?.name || '');
+    setMealieResults(null);
+    setMealieErr(null);
   }, [editingDish, open]);
+
+  const handleSearchMealie = async () => {
+    setMealieSearching(true);
+    setMealieErr(null);
+    try {
+      const list = await api.listMealieRecipes(mealieQuery || form.name);
+      setMealieResults(list);
+    } catch (err) {
+      setMealieErr(
+        err instanceof Error ? err.message : 'Mealie est indisponible.'
+      );
+      setMealieResults(null);
+    } finally {
+      setMealieSearching(false);
+    }
+  };
 
   if (!open) return null;
 
@@ -315,6 +348,93 @@ export const DishFormModal: React.FC<Props> = ({
               </label>
             </div>
           </div>
+
+          {/* Mealie Link (optional) */}
+          {mealieEnabled && (
+            <div className="border-t border-warmborder pt-3 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-charcoal">
+                  <Link2 className="w-3.5 h-3.5 text-sage" />
+                  Recette Mealie liée
+                </span>
+                {form.mealie_recipe_id && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setForm({
+                        ...form,
+                        mealie_recipe_id: null,
+                        mealie_slug: null,
+                      })
+                    }
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-rose-600 hover:underline"
+                  >
+                    <Unlink className="w-3 h-3" />
+                    Délier ({form.mealie_slug || form.mealie_recipe_id})
+                  </button>
+                )}
+              </div>
+
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={mealieQuery}
+                  onChange={(e) => setMealieQuery(e.target.value)}
+                  placeholder="Rechercher une recette dans Mealie..."
+                  className="flex-1 px-3 py-1.5 text-xs rounded-xl border border-warmborder"
+                />
+                <button
+                  type="button"
+                  onClick={handleSearchMealie}
+                  disabled={mealieSearching}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold border border-warmborder bg-linen hover:bg-stone-100 disabled:opacity-50"
+                >
+                  <Search className="w-3.5 h-3.5" />
+                  {mealieSearching ? '...' : 'Chercher'}
+                </button>
+              </div>
+
+              {mealieErr && (
+                <p className="text-[11px] text-rose-600">{mealieErr}</p>
+              )}
+
+              {mealieResults && (
+                <div className="max-h-32 overflow-y-auto border border-warmborder rounded-xl divide-y divide-stone-100 bg-linen/40">
+                  {mealieResults.length === 0 ? (
+                    <div className="p-2.5 text-[11px] text-stone-500">
+                      Aucune recette trouvée dans Mealie.
+                    </div>
+                  ) : (
+                    mealieResults.map((r) => {
+                      const isSelected = form.mealie_recipe_id === r.id;
+                      return (
+                        <button
+                          key={r.id}
+                          type="button"
+                          onClick={() => {
+                            setForm({
+                              ...form,
+                              mealie_recipe_id: r.id,
+                              mealie_slug: r.slug,
+                            });
+                            setMealieResults(null);
+                          }}
+                          className={`w-full text-left px-3 py-1.5 text-xs flex items-center justify-between hover:bg-terracotta-soft/60 ${
+                            isSelected ? 'bg-sage-soft font-semibold' : ''
+                          }`}
+                        >
+                          <span className="truncate">{r.name}</span>
+                          <span className="text-[10px] text-stone-400 shrink-0 ml-2">
+                            {isSelected ? 'Lié' : 'Lier'}
+                          </span>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Advanced collapsed calories */}
           <div className="border-t border-warmborder pt-2">

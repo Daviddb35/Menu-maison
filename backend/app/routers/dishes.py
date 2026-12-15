@@ -5,14 +5,16 @@ import re
 import urllib.parse
 import urllib.request
 from typing import Optional
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Response
 
 from ..database import (
     fetch_all_dishes,
     fetch_dish_by_id,
     get_connection,
+    load_settings,
     row_to_dish_out,
 )
+from ..mealie import build_mealie_recipe_url, fetch_recipe_image, is_mealie_configured
 from ..models import (
     BulkImportRequest,
     BulkImportResponse,
@@ -147,9 +149,32 @@ def _fetch_cuisineaz_images(term: str) -> tuple[list[dict[str, str]], bool]:
     return results, True
 
 
+@router.get("/{dish_id}/mealie-image")
+def get_dish_mealie_image(dish_id: int) -> Response:
+    with get_connection() as conn:
+        dish = fetch_dish_by_id(conn, dish_id)
+        if not dish or not dish.mealie_recipe_id:
+            raise HTTPException(status_code=404, detail="Aucune image Mealie associée.")
+        cfg = load_settings(conn).mealie
+
+    if not is_mealie_configured(cfg):
+        raise HTTPException(status_code=404, detail="Intégration Mealie désactivée.")
+
+    fetched = fetch_recipe_image(cfg, dish.mealie_recipe_id)
+    if fetched is None:
+        raise HTTPException(status_code=404, detail="Image introuvable dans Mealie.")
+    content, media_type = fetched
+    return Response(
+        content=content,
+        media_type=media_type,
+        headers={"Cache-Control": "public, max-age=3600"},
+    )
+
+
 @router.get("/preview-image")
 def preview_dish_image(
     q: str = Query(..., min_length=1, max_length=160),
+    dish_id: Optional[int] = Query(default=None),
     refresh: bool = Query(default=False),
 ) -> dict:
     clean_full = q.strip()
@@ -164,6 +189,29 @@ def preview_dish_image(
         + urllib.parse.quote_plus(short_term)
     )
 
+    mealie_url: Optional[str] = None
+    if dish_id is not None:
+        with get_connection() as conn:
+            dish = fetch_dish_by_id(conn, dish_id)
+            cfg = load_settings(conn).mealie
+        if dish and dish.mealie_recipe_id and is_mealie_configured(cfg):
+            mealie_url = build_mealie_recipe_url(cfg, dish.mealie_slug)
+            fetched = fetch_recipe_image(cfg, dish.mealie_recipe_id)
+            if fetched is not None:
+                return {
+                    "query": clean_full,
+                    "images": [
+                        {
+                            "url": f"/api/dishes/{dish.id}/mealie-image",
+                            "title": f"Mealie — {dish.name}",
+                        }
+                    ],
+                    "search_url": search_url,
+                    "marmiton_url": marmiton_url,
+                    "mealie_url": mealie_url,
+                    "source": "mealie",
+                }
+
     with get_connection() as conn:
         if not refresh:
             cached = conn.execute(
@@ -176,6 +224,8 @@ def preview_dish_image(
                     "images": json.loads(cached["images_json"]),
                     "search_url": search_url,
                     "marmiton_url": marmiton_url,
+                    "mealie_url": mealie_url,
+                    "source": "cache",
                 }
 
     images: list[dict[str, str]] = []
@@ -212,6 +262,8 @@ def preview_dish_image(
         "images": images,
         "search_url": search_url,
         "marmiton_url": marmiton_url,
+        "mealie_url": mealie_url,
+        "source": "web",
     }
 
 
@@ -223,8 +275,8 @@ def create_dish(payload: DishCreate) -> DishOut:
             INSERT INTO dishes (
                 name, protein_type, main_veggie, veggie_level, starch_type,
                 richness, calories_est, is_quick, leftover_friendly, kid_friendly,
-                season, source, frequency, notes, active
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+                season, source, frequency, notes, mealie_recipe_id, mealie_slug, active
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
             """,
             (
                 payload.name,
@@ -241,6 +293,8 @@ def create_dish(payload: DishCreate) -> DishOut:
                 payload.source,
                 payload.frequency,
                 payload.notes,
+                payload.mealie_recipe_id,
+                payload.mealie_slug,
             ),
         )
         dish = fetch_dish_by_id(conn, int(cur.lastrowid))
@@ -269,6 +323,10 @@ def update_dish(dish_id: int, payload: DishUpdate) -> DishOut:
             updates["main_veggie"] = updates["main_veggie"].strip().lower()
         if "notes" in updates and updates["notes"] is not None:
             updates["notes"] = updates["notes"].strip()
+        if "mealie_recipe_id" in updates and updates["mealie_recipe_id"] is not None:
+            updates["mealie_recipe_id"] = updates["mealie_recipe_id"].strip() or None
+        if "mealie_slug" in updates and updates["mealie_slug"] is not None:
+            updates["mealie_slug"] = updates["mealie_slug"].strip() or None
         if (
             "richness" in updates
             and "calories_est" not in updates

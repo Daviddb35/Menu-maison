@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  CalendarPlus,
   Check,
   Copy,
   Download,
@@ -7,6 +8,7 @@ import {
   Plus,
   Printer,
   Repeat,
+  Send,
   ShoppingBasket,
   UtensilsCrossed,
   X,
@@ -22,6 +24,7 @@ import type { ExportMealEntry, PlanExportResponse } from '../types';
 interface Props {
   startDate: string | null;
   weeks: number;
+  mealieEnabled?: boolean;
   onClose: () => void;
 }
 
@@ -58,6 +61,7 @@ function formatMealLineText(entry: ExportMealEntry): string {
 export const MenuExportModal: React.FC<Props> = ({
   startDate,
   weeks,
+  mealieEnabled = false,
   onClose,
 }) => {
   const [data, setData] = useState<PlanExportResponse | null>(null);
@@ -68,12 +72,64 @@ export const MenuExportModal: React.FC<Props> = ({
   const [error, setError] = useState<string | null>(null);
   const [checkedIds, setCheckedIds] = useState<Set<string>>(new Set());
   const [copiedToast, setCopiedToast] = useState(false);
+  const [mealieSyncing, setMealieSyncing] = useState<'plan' | 'shopping' | null>(
+    null
+  );
+  const [mealieFeedback, setMealieFeedback] = useState<{
+    ok: boolean;
+    text: string;
+  } | null>(null);
 
   useEffect(() => {
     setPortionsOverride(undefined);
     setCheckedIds(new Set());
     setCopiedToast(false);
+    setMealieFeedback(null);
   }, [startDate, weeks]);
+
+  const handleSyncPlanToMealie = async () => {
+    if (!startDate) return;
+    setMealieSyncing('plan');
+    setMealieFeedback(null);
+    try {
+      const res = await api.syncPlanToMealie(startDate, weeks);
+      setMealieFeedback({ ok: true, text: res.message });
+    } catch (err) {
+      setMealieFeedback({
+        ok: false,
+        text:
+          err instanceof Error
+            ? err.message
+            : 'Impossible de synchroniser le planning vers Mealie.',
+      });
+    } finally {
+      setMealieSyncing(null);
+    }
+  };
+
+  const handleSyncShoppingToMealie = async () => {
+    if (!startDate) return;
+    setMealieSyncing('shopping');
+    setMealieFeedback(null);
+    try {
+      const res = await api.syncShoppingToMealie({
+        start_date: startDate,
+        weeks,
+        portions: portionsOverride,
+      });
+      setMealieFeedback({ ok: true, text: res.message });
+    } catch (err) {
+      setMealieFeedback({
+        ok: false,
+        text:
+          err instanceof Error
+            ? err.message
+            : 'Impossible d’envoyer les courses vers Mealie.',
+      });
+    } finally {
+      setMealieSyncing(null);
+    }
+  };
 
   useEffect(() => {
     if (!startDate) return;
@@ -464,8 +520,46 @@ export const MenuExportModal: React.FC<Props> = ({
                 <Printer className="w-3.5 h-3.5" />
                 Imprimer / PDF
               </button>
+              {mealieEnabled && (
+                <>
+                  <button
+                    type="button"
+                    onClick={handleSyncPlanToMealie}
+                    disabled={!data || mealieSyncing !== null}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-sage/40 bg-sage-soft text-sage hover:bg-sage hover:text-white transition disabled:opacity-40"
+                  >
+                    <CalendarPlus className="w-3.5 h-3.5" />
+                    {mealieSyncing === 'plan'
+                      ? 'Envoi...'
+                      : 'Planning → Mealie'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSyncShoppingToMealie}
+                    disabled={!data || mealieSyncing !== null}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-sage text-white hover:bg-sage/90 shadow-sm transition disabled:opacity-40"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    {mealieSyncing === 'shopping'
+                      ? 'Envoi...'
+                      : 'Courses → Mealie'}
+                  </button>
+                </>
+              )}
             </div>
           </div>
+
+          {mealieFeedback && (
+            <div
+              className={`text-xs rounded-xl px-3 py-2 border ${
+                mealieFeedback.ok
+                  ? 'bg-sage-soft/60 border-sage/30 text-charcoal'
+                  : 'bg-rose-50 border-rose-200 text-rose-700'
+              }`}
+            >
+              {mealieFeedback.text}
+            </div>
+          )}
         </div>
 
         {/* Scrollable vertical body */}
@@ -598,6 +692,21 @@ export const MenuExportModal: React.FC<Props> = ({
                     )}
                   </div>
                 </div>
+
+                {data.mealie_fallback_notice && (
+                  <div className="text-xs rounded-xl px-3 py-2 bg-amberwarm-soft/70 border border-amber-300 text-amber-900">
+                    {data.mealie_fallback_notice}
+                  </div>
+                )}
+
+                {!data.mealie_fallback_notice &&
+                  (data.mealie_ingredients_used ?? 0) > 0 && (
+                    <div className="text-[11px] rounded-xl px-3 py-2 bg-sage-soft/50 border border-sage/30 text-charcoal">
+                      Ingrédients détaillés récupérés depuis Mealie pour{' '}
+                      <strong>{data.mealie_ingredients_used}</strong> plat(s) lié(s)
+                      (complétés par l’estimation Menu Maison pour les autres).
+                    </div>
+                  )}
 
                 {data.shopping_categories.length === 0 ? (
                   <div className="border border-warmborder rounded-2xl p-6 text-center text-xs text-stone-500">

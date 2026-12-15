@@ -31,6 +31,8 @@ export interface Dish {
   source: DishSource;
   frequency: DishFrequency;
   notes: string;
+  mealie_recipe_id?: string | null;
+  mealie_slug?: string | null;
   active: boolean;
   created_at?: string | null;
   last_cooked_date?: string | null;
@@ -53,6 +55,8 @@ export interface DishPayload {
   source: DishSource;
   frequency: DishFrequency;
   notes: string;
+  mealie_recipe_id?: string | null;
+  mealie_slug?: string | null;
 }
 
 export interface MealSlot {
@@ -124,6 +128,15 @@ export interface RulesSettings {
   seasonality_mode: SeasonalityMode;
 }
 
+export interface MealieSettings {
+  enabled: boolean;
+  internal_url: string;
+  public_url: string;
+  api_token: string;
+  shopping_list_id?: string | null;
+  use_mealie_shopping: boolean;
+}
+
 export interface SettingsModel {
   household: {
     adults: number;
@@ -131,6 +144,60 @@ export interface SettingsModel {
   };
   default_template: Record<string, DayTemplate>;
   rules: RulesSettings;
+  mealie?: MealieSettings;
+}
+
+export interface MealieShoppingListSummary {
+  id: string;
+  name: string;
+}
+
+export interface MealieTestResponse {
+  ok: boolean;
+  user_label?: string | null;
+  shopping_lists: MealieShoppingListSummary[];
+  message: string;
+}
+
+export interface MealieRecipeSummary {
+  id: string;
+  slug: string;
+  name: string;
+  has_image: boolean;
+  mealie_url?: string | null;
+}
+
+export interface MealieAutoLinkResponse {
+  linked_count: number;
+  total_unlinked_before: number;
+  linked_dishes: string[];
+}
+
+export interface MealieExportDishesResponse {
+  created_count: number;
+  linked_existing_count: number;
+  failed_count: number;
+  details: string[];
+}
+
+export interface MealieImportRecipesResponse {
+  created_count: number;
+  linked_existing_count: number;
+  skipped_count: number;
+  created_dishes: Dish[];
+}
+
+export interface MealieSyncPlanResponse {
+  synced_entries: number;
+  skipped_entries: number;
+  message: string;
+}
+
+export interface MealieSyncShoppingResponse {
+  synced_recipes: number;
+  skipped_unlinked: number;
+  shopping_list_id: string;
+  message: string;
 }
 
 export interface HistoryWeek {
@@ -196,4 +263,7 @@ export interface PlanExportResponse {
   days: ExportDay[];
   shopping_categories: ShoppingCategory[];
   custom_notes: string[];
+  mealie_linked_count?: number;
+  mealie_ingredients_used?: number;
+  mealie_fallback_notice?: string | null;
 }

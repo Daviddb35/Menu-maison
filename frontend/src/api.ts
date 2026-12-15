@@ -1,8 +1,16 @@
 import type {
   Dish,
   DishPayload,
+  DishSource,
   DishSuggestion,
   HistoryResponse,
+  MealieAutoLinkResponse,
+  MealieExportDishesResponse,
+  MealieImportRecipesResponse,
+  MealieRecipeSummary,
+  MealieSyncPlanResponse,
+  MealieSyncShoppingResponse,
+  MealieTestResponse,
   MealSlot,
   MealType,
   PlanExportResponse,
@@ -73,15 +81,22 @@ export const api = {
       method: 'DELETE',
     });
   },
-  getDishPreviewImages(query: string): Promise<{
+  getDishPreviewImages(
+    query: string,
+    dishId?: number | null
+  ): Promise<{
     query: string;
     images: Array<{ url: string; title: string }>;
     search_url: string;
     marmiton_url?: string;
+    mealie_url?: string | null;
+    source?: string;
   }> {
-    return request(
-      `/api/dishes/preview-image?q=${encodeURIComponent(query)}`
-    );
+    const sp = new URLSearchParams({ q: query });
+    if (dishId !== undefined && dishId !== null) {
+      sp.set('dish_id', String(dishId));
+    }
+    return request(`/api/dishes/preview-image?${sp.toString()}`);
   },
   bulkImportDishes(
     dishes: Partial<DishPayload>[],
@@ -208,5 +223,59 @@ export const api = {
       `/api/plans/history/${encodeURIComponent(startDate)}?clear_slots=${clearSlots}`,
       { method: 'DELETE' }
     );
+  },
+  testMealie(payload?: {
+    internal_url?: string;
+    api_token?: string;
+  }): Promise<MealieTestResponse> {
+    return request<MealieTestResponse>('/api/mealie/test', {
+      method: 'POST',
+      body: JSON.stringify(payload || {}),
+    });
+  },
+  listMealieRecipes(q = ''): Promise<MealieRecipeSummary[]> {
+    const sp = new URLSearchParams();
+    if (q.trim()) sp.set('q', q.trim());
+    const qs = sp.toString();
+    return request<MealieRecipeSummary[]>(`/api/mealie/recipes${qs ? `?${qs}` : ''}`);
+  },
+  autoLinkMealie(): Promise<MealieAutoLinkResponse> {
+    return request<MealieAutoLinkResponse>('/api/mealie/auto-link', {
+      method: 'POST',
+    });
+  },
+  exportDishesToMealie(): Promise<MealieExportDishesResponse> {
+    return request<MealieExportDishesResponse>('/api/mealie/export-dishes', {
+      method: 'POST',
+    });
+  },
+  importMealieRecipes(
+    slugs: string[],
+    source: DishSource = 'maison'
+  ): Promise<MealieImportRecipesResponse> {
+    return request<MealieImportRecipesResponse>('/api/mealie/import-recipes', {
+      method: 'POST',
+      body: JSON.stringify({ slugs, source }),
+    });
+  },
+  syncPlanToMealie(
+    start_date: string,
+    weeks = 1
+  ): Promise<MealieSyncPlanResponse> {
+    return request<MealieSyncPlanResponse>('/api/mealie/sync-plan', {
+      method: 'POST',
+      body: JSON.stringify({ start_date, weeks }),
+    });
+  },
+  syncShoppingToMealie(payload: {
+    start_date: string;
+    weeks?: number;
+    portions?: number;
+    shopping_list_id?: string | null;
+  }): Promise<MealieSyncShoppingResponse> {
+    return request<MealieSyncShoppingResponse>('/api/mealie/sync-shopping', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
   },
 };

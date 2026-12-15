@@ -12,6 +12,7 @@ from .models import (
     DayTemplate,
     DishOut,
     HouseholdSettings,
+    MealieSettings,
     RulesSettings,
     SettingsModel,
     default_calories_for_richness,
@@ -69,6 +70,10 @@ def default_settings() -> SettingsModel:
             balance_richness=True,
             seasonality_mode="souple",
         ),
+        mealie=MealieSettings(
+            internal_url=os.environ.get("MEALIE_INTERNAL_URL", "http://mealie:9000"),
+            public_url=os.environ.get("MEALIE_PUBLIC_URL", "http://localhost:9925"),
+        ),
     )
 
 
@@ -92,6 +97,8 @@ def init_db() -> None:
                 source TEXT NOT NULL DEFAULT 'maison',
                 frequency TEXT NOT NULL DEFAULT 'normal',
                 notes TEXT NOT NULL DEFAULT '',
+                mealie_recipe_id TEXT,
+                mealie_slug TEXT,
                 active INTEGER NOT NULL DEFAULT 1,
                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             );
@@ -130,6 +137,15 @@ def init_db() -> None:
             );
             """
         )
+
+        existing_dish_cols = {
+            r["name"]
+            for r in conn.execute("PRAGMA table_info(dishes)").fetchall()
+        }
+        if "mealie_recipe_id" not in existing_dish_cols:
+            conn.execute("ALTER TABLE dishes ADD COLUMN mealie_recipe_id TEXT")
+        if "mealie_slug" not in existing_dish_cols:
+            conn.execute("ALTER TABLE dishes ADD COLUMN mealie_slug TEXT")
 
         existing_cols = {
             r["name"]
@@ -269,6 +285,8 @@ def row_to_dish_out(
         source=row["source"],
         frequency=row["frequency"],
         notes=row["notes"] or "",
+        mealie_recipe_id=row["mealie_recipe_id"] if "mealie_recipe_id" in row.keys() else None,
+        mealie_slug=row["mealie_slug"] if "mealie_slug" in row.keys() else None,
         active=bool(row["active"]),
         created_at=row["created_at"],
         last_cooked_date=last_cooked,

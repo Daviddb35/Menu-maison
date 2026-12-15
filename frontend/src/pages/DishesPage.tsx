@@ -3,8 +3,10 @@ import {
   ArrowUpRight,
   Clock,
   Download,
+  ExternalLink,
   Image as ImageIcon,
   Leaf,
+  Link2,
   Pencil,
   Plus,
   Repeat,
@@ -22,9 +24,13 @@ import {
   SEASON_LABELS,
   STARCH_LABELS,
 } from '../labels';
-import type { Dish, DishPayload, ProteinType } from '../types';
+import type { Dish, DishPayload, ProteinType, SettingsModel } from '../types';
 
-export const DishesPage: React.FC = () => {
+interface Props {
+  settings?: SettingsModel;
+}
+
+export const DishesPage: React.FC<Props> = ({ settings }) => {
   const [dishes, setDishes] = useState<Dish[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -35,7 +41,13 @@ export const DishesPage: React.FC = () => {
   const [formOpen, setFormOpen] = useState(false);
   const [editingDish, setEditingDish] = useState<Dish | null>(null);
   const [importOpen, setImportOpen] = useState(false);
-  const [photoDishName, setPhotoDishName] = useState<string | null>(null);
+  const [photoTarget, setPhotoTarget] = useState<{
+    id?: number;
+    name: string;
+  } | null>(null);
+
+  const mealieEnabled = Boolean(settings?.mealie?.enabled);
+  const mealiePublicUrl = (settings?.mealie?.public_url || '').replace(/\/+$/, '');
 
   const loadDishes = useCallback(async () => {
     setLoading(true);
@@ -250,15 +262,40 @@ export const DishesPage: React.FC = () => {
                   <h3 className="font-semibold text-sm text-charcoal leading-snug">
                     {dish.name}
                   </h3>
-                  <span
-                    className={`shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full ${
-                      dish.source === 'maison'
-                        ? 'bg-terracotta-soft text-terracotta'
-                        : 'bg-stone-100 text-stone-600'
-                    }`}
-                  >
-                    {dish.source === 'maison' ? 'Maison' : 'Idée'}
-                  </span>
+                  <div className="flex items-center gap-1 shrink-0">
+                    {dish.mealie_recipe_id && (
+                      mealiePublicUrl && dish.mealie_slug ? (
+                        <a
+                          href={`${mealiePublicUrl}/g/home/r/${dish.mealie_slug}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title="Ouvrir la recette dans Mealie"
+                          className="inline-flex items-center gap-0.5 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-sage-soft text-sage border border-sage/30 hover:bg-sage hover:text-white transition"
+                        >
+                          <Link2 className="w-2.5 h-2.5" />
+                          Mealie
+                          <ExternalLink className="w-2.5 h-2.5" />
+                        </a>
+                      ) : (
+                        <span
+                          title="Plat lié à une recette Mealie"
+                          className="inline-flex items-center gap-0.5 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-sage-soft text-sage border border-sage/30"
+                        >
+                          <Link2 className="w-2.5 h-2.5" />
+                          Mealie
+                        </span>
+                      )
+                    )}
+                    <span
+                      className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                        dish.source === 'maison'
+                          ? 'bg-terracotta-soft text-terracotta'
+                          : 'bg-stone-100 text-stone-600'
+                      }`}
+                    >
+                      {dish.source === 'maison' ? 'Maison' : 'Idée'}
+                    </span>
+                  </div>
                 </div>
 
                 <div className="flex flex-wrap gap-1.5">
@@ -318,7 +355,9 @@ export const DishesPage: React.FC = () => {
                   )}
                   <button
                     type="button"
-                    onClick={() => setPhotoDishName(dish.name)}
+                    onClick={() =>
+                      setPhotoTarget({ id: dish.id, name: dish.name })
+                    }
                     title="Aperçu photo du plat"
                     className="p-1.5 rounded-lg text-stone-400 hover:text-terracotta hover:bg-terracotta-soft transition"
                   >
@@ -353,6 +392,7 @@ export const DishesPage: React.FC = () => {
       <DishFormModal
         open={formOpen}
         editingDish={editingDish}
+        mealieEnabled={mealieEnabled}
         onClose={() => setFormOpen(false)}
         onSave={handleSaveDish}
       />
@@ -364,8 +404,9 @@ export const DishesPage: React.FC = () => {
       />
 
       <DishPhotoModal
-        dishName={photoDishName}
-        onClose={() => setPhotoDishName(null)}
+        dishId={photoTarget?.id ?? null}
+        dishName={photoTarget?.name ?? null}
+        onClose={() => setPhotoTarget(null)}
       />
     </div>
   );

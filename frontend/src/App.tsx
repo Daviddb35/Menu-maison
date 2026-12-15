@@ -102,7 +102,7 @@ export function App() {
         ) : (
           <>
             {tab === 'planner' && <PlannerPage settings={settings} />}
-            {tab === 'dishes' && <DishesPage />}
+            {tab === 'dishes' && <DishesPage settings={settings} />}
             {tab === 'history' && <HistoryPage />}
             {tab === 'settings' && (
               <SettingsPage

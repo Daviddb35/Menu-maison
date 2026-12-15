@@ -49,12 +49,18 @@ class DishBase(BaseModel):
     source: DishSource = "maison"
     frequency: DishFrequency = "normal"
     notes: str = Field(default="", max_length=500)
+    mealie_recipe_id: Optional[str] = Field(default=None, max_length=120)
+    mealie_slug: Optional[str] = Field(default=None, max_length=200)
 
     @model_validator(mode="after")
     def ensure_calories_and_clean_strings(self) -> "DishBase":
         self.name = self.name.strip()
         self.main_veggie = (self.main_veggie or "aucun").strip().lower()
         self.notes = (self.notes or "").strip()
+        if self.mealie_recipe_id is not None:
+            self.mealie_recipe_id = self.mealie_recipe_id.strip() or None
+        if self.mealie_slug is not None:
+            self.mealie_slug = self.mealie_slug.strip() or None
         if self.calories_est is None:
             self.calories_est = default_calories_for_richness(self.richness)
         return self
@@ -80,6 +86,8 @@ class DishUpdate(BaseModel):
     frequency: Optional[DishFrequency] = None
     notes: Optional[str] = Field(default=None, max_length=500)
     active: Optional[bool] = None
+    mealie_recipe_id: Optional[str] = Field(default=None, max_length=120)
+    mealie_slug: Optional[str] = Field(default=None, max_length=200)
 
 
 class DishOut(DishBase):
@@ -247,10 +255,20 @@ class RulesSettings(BaseModel):
     seasonality_mode: SeasonalityMode = "souple"
 
 
+class MealieSettings(BaseModel):
+    enabled: bool = False
+    internal_url: str = "http://mealie:9000"
+    public_url: str = "http://localhost:9925"
+    api_token: str = ""
+    shopping_list_id: Optional[str] = None
+    use_mealie_shopping: bool = True
+
+
 class SettingsModel(BaseModel):
     household: HouseholdSettings = Field(default_factory=HouseholdSettings)
     default_template: dict[str, DayTemplate]
     rules: RulesSettings = Field(default_factory=RulesSettings)
+    mealie: MealieSettings = Field(default_factory=MealieSettings)
 
 
 class HistoryWeek(BaseModel):
@@ -316,3 +334,81 @@ class PlanExportResponse(BaseModel):
     days: list[ExportDay]
     shopping_categories: list[ShoppingCategory]
     custom_notes: list[str]
+    mealie_linked_count: int = 0
+    mealie_ingredients_used: int = 0
+    mealie_fallback_notice: Optional[str] = None
+
+
+class MealieShoppingListSummary(BaseModel):
+    id: str
+    name: str
+
+
+class MealieTestRequest(BaseModel):
+    internal_url: Optional[str] = None
+    api_token: Optional[str] = None
+
+
+class MealieTestResponse(BaseModel):
+    ok: bool
+    user_label: Optional[str] = None
+    shopping_lists: list[MealieShoppingListSummary] = Field(default_factory=list)
+    message: str = ""
+
+
+class MealieRecipeSummary(BaseModel):
+    id: str
+    slug: str
+    name: str
+    has_image: bool = False
+    mealie_url: Optional[str] = None
+
+
+class MealieAutoLinkResponse(BaseModel):
+    linked_count: int
+    total_unlinked_before: int
+    linked_dishes: list[str] = Field(default_factory=list)
+
+
+class MealieExportDishesResponse(BaseModel):
+    created_count: int
+    linked_existing_count: int
+    failed_count: int = 0
+    details: list[str] = Field(default_factory=list)
+
+
+class MealieImportRecipesRequest(BaseModel):
+    slugs: list[str]
+    source: DishSource = "maison"
+
+
+class MealieImportRecipesResponse(BaseModel):
+    created_count: int
+    linked_existing_count: int
+    skipped_count: int
+    created_dishes: list[DishOut] = Field(default_factory=list)
+
+
+class MealieSyncPlanRequest(BaseModel):
+    start_date: str
+    weeks: int = Field(default=1, ge=1, le=4)
+
+
+class MealieSyncPlanResponse(BaseModel):
+    synced_entries: int
+    skipped_entries: int
+    message: str = ""
+
+
+class MealieSyncShoppingRequest(BaseModel):
+    start_date: str
+    weeks: int = Field(default=1, ge=1, le=4)
+    portions: Optional[int] = Field(default=None, ge=1, le=20)
+    shopping_list_id: Optional[str] = None
+
+
+class MealieSyncShoppingResponse(BaseModel):
+    synced_recipes: int
+    skipped_unlinked: int
+    shopping_list_id: str
+    message: str = ""

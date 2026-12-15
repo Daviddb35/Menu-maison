@@ -3,22 +3,31 @@ import { ExternalLink, Image as ImageIcon, X } from 'lucide-react';
 import { api } from '../api';
 
 interface Props {
+  dishId?: number | null;
   dishName: string | null;
   onClose: () => void;
 }
 
-export const DishPhotoModal: React.FC<Props> = ({ dishName, onClose }) => {
+export const DishPhotoModal: React.FC<Props> = ({
+  dishId = null,
+  dishName,
+  onClose,
+}) => {
   const [loading, setLoading] = useState(false);
   const [images, setImages] = useState<Array<{ url: string; title: string }>>([]);
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [searchUrl, setSearchUrl] = useState('');
   const [marmitonUrl, setMarmitonUrl] = useState('');
+  const [mealieUrl, setMealieUrl] = useState<string | null>(null);
+  const [imageSource, setImageSource] = useState<string | null>(null);
 
   useEffect(() => {
     if (!dishName) return;
     setLoading(true);
     setImages([]);
     setSelectedIdx(0);
+    setMealieUrl(null);
+    setImageSource(null);
     setSearchUrl(
       `https://www.google.com/search?tbm=isch&q=${encodeURIComponent(
         `${dishName} recette`
@@ -32,12 +41,14 @@ export const DishPhotoModal: React.FC<Props> = ({ dishName, onClose }) => {
 
     let cancelled = false;
     api
-      .getDishPreviewImages(dishName)
+      .getDishPreviewImages(dishName, dishId)
       .then((res) => {
         if (cancelled) return;
         setImages(res.images);
         if (res.search_url) setSearchUrl(res.search_url);
         if (res.marmiton_url) setMarmitonUrl(res.marmiton_url);
+        setMealieUrl(res.mealie_url || null);
+        setImageSource(res.source || null);
       })
       .catch(() => {
         if (!cancelled) setImages([]);
@@ -49,7 +60,7 @@ export const DishPhotoModal: React.FC<Props> = ({ dishName, onClose }) => {
     return () => {
       cancelled = true;
     };
-  }, [dishName]);
+  }, [dishId, dishName]);
 
   useEffect(() => {
     if (!dishName) return;
@@ -109,6 +120,11 @@ export const DishPhotoModal: React.FC<Props> = ({ dishName, onClose }) => {
                   alt={dishName}
                   className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-200"
                 />
+                {imageSource === 'mealie' && (
+                  <span className="absolute top-2.5 left-2.5 inline-flex items-center px-2 py-0.5 rounded-full bg-sage text-white text-[10px] font-semibold shadow-sm">
+                    Mealie
+                  </span>
+                )}
                 <span className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-black/70 text-white text-[11px] font-medium backdrop-blur-sm group-hover:bg-terracotta transition">
                   Ouvrir la recherche
                   <ExternalLink className="w-3 h-3" />
@@ -149,6 +165,18 @@ export const DishPhotoModal: React.FC<Props> = ({ dishName, onClose }) => {
                 Google Images.
               </p>
             </div>
+          )}
+
+          {mealieUrl && (
+            <a
+              href={mealieUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-semibold bg-sage text-white hover:bg-sage/90 shadow-sm transition"
+            >
+              Ouvrir la recette dans Mealie
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
           )}
 
           <div className="grid grid-cols-2 gap-2">

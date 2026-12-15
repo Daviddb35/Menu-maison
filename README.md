@@ -148,6 +148,20 @@ Il est automatiquement sauvegardé avec vos snapshots/backups Proxmox.
 
 ---
 
+## Intégration Mealie (optionnel)
+
+Le fichier `compose.yaml` inclut également le service **Mealie** (`ghcr.io/mealie-recipes/mealie:latest`) sur le port `9925`. Menu Maison reste **100 % autonome** : si Mealie est désactivé, éteint ou injoignable, le planificateur, les photos Marmiton/CuisineAZ et la liste de courses intégrée continuent de fonctionner normalement.
+
+1. Après le déploiement dans Dockge, ouvrez Mealie sur `http://<IP-DE-VOTRE-LXC>:9925`.
+2. Connectez-vous avec les identifiants par défaut au premier démarrage : `changeme@example.com` / `MyPassword`, puis changez immédiatement le mot de passe.
+3. Dans votre profil utilisateur Mealie, créez un **API Token** longue durée.
+4. Dans **Menu Maison → Réglages → Intégration Mealie**, activez l'intégration, renseignez l'URL publique (`http://<IP-DE-VOTRE-LXC>:9925`) et votre token API, puis cliquez sur **Tester la connexion**.
+5. Vous pouvez ensuite auto-lier vos plats existants, exporter vos plats vers Mealie, importer des recettes depuis Mealie, afficher les photos Mealie et pousser vos plannings/courses vers Mealie.
+
+*(Les données Mealie sont stockées dans `./mealie-data`.)*
+
+---
+
 ## Développement local
 
 ### Backend (FastAPI)
